@@ -52,6 +52,7 @@ export async function probeVideo(videoPath: string): Promise<VideoProbeInfo> {
       width?: number;
       height?: number;
       tags?: Record<string, string>;
+      side_data_list?: Array<{ rotation?: number | string }>;
     }>;
   };
 
@@ -77,11 +78,18 @@ export async function probeVideo(videoPath: string): Promise<VideoProbeInfo> {
     }
   }
 
+  const tagRot = Number(videoStream.tags?.rotate ?? 0);
+  const sideRot = Number(
+    videoStream.side_data_list?.find((d) => d.rotation !== undefined)?.rotation ?? 0,
+  );
+  const rotationDeg = Number.isFinite(sideRot) && sideRot !== 0 ? sideRot : Number.isFinite(tagRot) ? tagRot : 0;
+
   return {
     durationSec: Number(parsed.format?.duration ?? 0),
     width: Number(videoStream.width ?? 0),
     height: Number(videoStream.height ?? 0),
     codec: String(videoStream.codec_name ?? "unknown"),
+    rotationDeg,
     hasAudio,
     tags: combinedTags,
   };
@@ -108,22 +116,26 @@ export function cleanupRunDir(runDir: string): boolean {
   return !fs.existsSync(runDir);
 }
 
-export async function scrubVideoMetadata(
-  inputPath: string,
-  outputPath: string,
-): Promise<{
-  beforeProbe: VideoProbeInfo;
-  afterProbe: VideoProbeInfo;
-  sensitiveBefore: string[];
-  sensitiveAfter: string[];
-}> {
-  const beforeProbe = await probeVideo(inputPath);
-  const sensitiveBefore = findSensitiveTags(beforeProbe.tags);
+export function needsPhoneNormalization(probe: VideoProbeInfo): boolean {
+  const maxDim = Math.max(probe.width, probe.height);
+  const minDim = Math.min(probe.width, probe.height);
+  const isRotated = Math.abs(probe.rotationDeg ?? 0) % 360 !== 0;
+  return (
+    probe.codec !== "h264" ||
+    maxDim > 1280 ||
+    minDim > 720 ||
+    probe.durationSec > 120 ||
+    isRotated
+  );
+}
 
+async function runNormalizedPrivacyTranscode(inputPath: string, outputPath: string): Promise<void> {
   await execFileAsync("ffmpeg", [
     "-y",
     "-i",
     inputPath,
+    "-t",
+    "120",
     "-map",
     "0:v:0",
     "-an",
@@ -133,14 +145,70 @@ export async function scrubVideoMetadata(
     "-1",
     "-map_chapters",
     "-1",
+    "-vf",
+    "scale='min(1280,iw)':'min(720,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2",
+    "-c:v",
+    "libx264",
+    "-preset",
+    "veryfast",
+    "-crf",
+    "24",
+    "-pix_fmt",
+    "yuv420p",
+    "-movflags",
+    "+faststart",
     "-fflags",
     "+bitexact",
     "-flags:v",
     "+bitexact",
-    "-c:v",
-    "copy",
     outputPath,
   ]);
+}
+
+export async function scrubVideoMetadata(
+  inputPath: string,
+  outputPath: string,
+): Promise<{
+  beforeProbe: VideoProbeInfo;
+  afterProbe: VideoProbeInfo;
+  sensitiveBefore: string[];
+  sensitiveAfter: string[];
+  transcodedForNormalization: boolean;
+}> {
+  const beforeProbe = await probeVideo(inputPath);
+  const sensitiveBefore = findSensitiveTags(beforeProbe.tags);
+
+  let transcodedForNormalization = needsPhoneNormalization(beforeProbe);
+  if (transcodedForNormalization) {
+    await runNormalizedPrivacyTranscode(inputPath, outputPath);
+  } else {
+    try {
+      await execFileAsync("ffmpeg", [
+        "-y",
+        "-i",
+        inputPath,
+        "-map",
+        "0:v:0",
+        "-an",
+        "-sn",
+        "-dn",
+        "-map_metadata",
+        "-1",
+        "-map_chapters",
+        "-1",
+        "-fflags",
+        "+bitexact",
+        "-flags:v",
+        "+bitexact",
+        "-c:v",
+        "copy",
+        outputPath,
+      ]);
+    } catch {
+      transcodedForNormalization = true;
+      await runNormalizedPrivacyTranscode(inputPath, outputPath);
+    }
+  }
 
   const afterProbe = await probeVideo(outputPath);
   const sensitiveAfter = findSensitiveTags(afterProbe.tags);
@@ -149,7 +217,7 @@ export async function scrubVideoMetadata(
     throw new Error(`Privacy scrub failed — residual sensitive tags detected: ${sensitiveAfter.join(", ")}`);
   }
 
-  return { beforeProbe, afterProbe, sensitiveBefore, sensitiveAfter };
+  return { beforeProbe, afterProbe, sensitiveBefore, sensitiveAfter, transcodedForNormalization };
 }
 
 export function sha256File(filePath: string): string {

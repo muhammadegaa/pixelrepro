@@ -36,6 +36,7 @@ export interface VideoProbeInfo {
   width: number;
   height: number;
   codec: string;
+  rotationDeg?: number;
   hasAudio: boolean;
   tags: Record<string, string>;
 }

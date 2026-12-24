@@ -1,6 +1,8 @@
+import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { scorePredictions, type ManifestFile, type PredictionFile } from "../../eval/score.ts";
@@ -13,6 +15,7 @@ import {
   resolveMatchingModelId,
 } from "../../src/pipeline/nebius-client.ts";
 import { runDepositProofPipeline } from "../../src/pipeline/orchestrator.ts";
+import { needsPhoneNormalization, scrubVideoMetadata } from "../../src/pipeline/privacy.ts";
 import { EVIDENCE_DISCLAIMER, type MatchedFramePair } from "../../src/pipeline/types.ts";
 import { exportReportHtml, exportReportJson } from "../../src/report/export.ts";
 
@@ -295,4 +298,64 @@ test("buildCompareContentParts embeds native video_url when within byte cap and 
   });
   assert.equal(overCap.usedNativeVideo, false);
   assert.equal(overCap.content.filter((p) => p.type === "video_url").length, 0);
+});
+
+test("phone video normalization detects 4K/HEVC/rotated clips and scrubs a 1080p rotated MOV cleanly", async () => {
+  assert.equal(
+    needsPhoneNormalization({ durationSec: 10, width: 1280, height: 720, codec: "h264", rotationDeg: 0, hasAudio: false, tags: {} }),
+    false,
+  );
+  assert.equal(
+    needsPhoneNormalization({ durationSec: 10, width: 1920, height: 1080, codec: "h264", rotationDeg: 0, hasAudio: true, tags: {} }),
+    true,
+  );
+  assert.equal(
+    needsPhoneNormalization({ durationSec: 10, width: 1280, height: 720, codec: "hevc", rotationDeg: 0, hasAudio: true, tags: {} }),
+    true,
+  );
+  assert.equal(
+    needsPhoneNormalization({ durationSec: 10, width: 1280, height: 720, codec: "h264", rotationDeg: 90, hasAudio: false, tags: {} }),
+    true,
+  );
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "dp-phone-test-"));
+  try {
+    const rawMov = path.join(tmpDir, "iphone_sample.mov");
+    const cleanMp4 = path.join(tmpDir, "clean.mp4");
+    execFileSync("ffmpeg", [
+      "-y",
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "testsrc=duration=1:size=1920x1080:rate=10",
+      "-f",
+      "lavfi",
+      "-i",
+      "sine=frequency=440:duration=1",
+      "-metadata",
+      "location=+51.5074-000.1278/",
+      "-metadata:s:v:0",
+      "rotate=90",
+      "-c:v",
+      "libx264",
+      "-pix_fmt",
+      "yuv420p",
+      "-c:a",
+      "aac",
+      rawMov,
+    ]);
+
+    const res = await scrubVideoMetadata(rawMov, cleanMp4);
+    assert.equal(res.transcodedForNormalization, true);
+    assert.ok(res.sensitiveBefore.length >= 1);
+    assert.equal(res.sensitiveAfter.length, 0);
+    assert.equal(res.afterProbe.hasAudio, false);
+    assert.equal(res.afterProbe.codec, "h264");
+    assert.ok(Math.max(res.afterProbe.width, res.afterProbe.height) <= 1280);
+    assert.ok(Math.min(res.afterProbe.width, res.afterProbe.height) <= 720);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });

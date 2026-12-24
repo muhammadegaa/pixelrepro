@@ -14,7 +14,9 @@
 - **Repo hygiene & docs:** Initialized local git repo, `.gitignore` excluding `.env` and uploads, `.env.example`, MIT `LICENSE`, starter `README.md`.
 
 ## Proven (Real Executed Evidence)
-- `npm run test:unit`: **10/10 tests pass** (manifest & held-out SHA-256 lock, scorer math, JSON extractor, missing-key guard, Stage 0–2 privacy + local gates, case-insensitive model ID resolution, long-walkthrough frame scaling & chronological pair selection, inline scrubbed frames + SHA-256 custody + XSS-safe HTML/JSON export, native `video_url` payload builder + size fallback).
+- `npm run test:unit`: **11/11 tests pass** (manifest & held-out SHA-256 lock, scorer math, JSON extractor, missing-key guard, Stage 0–2 privacy + local gates, case-insensitive model ID resolution, long-walkthrough frame scaling & chronological pair selection, inline scrubbed frames + SHA-256 custody + XSS-safe HTML/JSON export, native `video_url` payload builder + size fallback, and real 1080p rotated `.MOV` + audio + GPS phone normalization).
+- `npm run compare` (`scripts/compare-cli.ts`): End-to-end CLI room comparison + printable HTML/PDF & JSON evidence pack exporter verified offline (`--offline` mode).
+- **Live Nebius `/v1/models` verified (24 Dec 2026):** `npm run nebius:smoke` authenticated successfully against `https://api.tokenfactory.nebius.com/v1/` (17 models returned) and confirmed **exact match** for `nvidia/Nemotron-3.5-Super-VL` (plus `nvidia/Nemotron-3_5-Lightning`). Completion call returned `402 credit_balance_exhausted` (awaiting Builder Program promo credits or small Billing top-up).
 - `npm run eval:offline` (`20 dev` real synthetic MP4 pairs; `heldout` untouched):
   - **Local quality & matching gate accuracy:** **20/20 (100.0%)** — sharp/lighting/angle pairs scored `0.499–0.982` (`pass`), blurry clip scored sharpness `3.3` (`blur -> cant_tell`), dark clip scored luma `19.1` (`exposure -> cant_tell`), unmatched room scored `0.315` (`unmatched -> cant_tell`).
   - **Privacy scrub & temp cleanup:** **20/20 (100.0%)** — injected GPS/device tags stripped `6 -> 0` on both GPS-tagged dev clips; audio stripped; temp directories deleted.
@@ -23,9 +25,8 @@
 - Initial glare threshold (`Y > 240`, >45%) false-triggered on bright white kitchen tiles (`dev_09`). Fixed to true highlight saturation (`Y >= 252`, >65%); `dev_09` now passes cleanly.
 - Initial global luma/edge matcher scored `0.854` on unmatched rooms (`dev_20`) because both rooms shared a bright-top/dark-bottom horizon. Upgraded to 8x5 directional cell-wise gradient alignment; `dev_20` dropped to `0.315` while hardest true angle+shadow match (`dev_06`) held at `0.499`.
 
-## Unproven (Blocked on `NEBIUS_API_KEY`)
-- Live Nebius Token Factory availability of `nvidia/Nemotron-3.5-Super-VL` via `GET /v1/models`.
-- Real Stage 3 + Stage 4 accuracy, False New-Damage Rate, cleaning vs damage separation, and improvement over the single plain-prompt baseline on `dev` and blind `heldout`.
+## Unproven (Blocked on Nebius Credit Balance)
+- Real Stage 3 + Stage 4 accuracy, False New-Damage Rate, cleaning vs damage separation, and improvement over the single plain-prompt baseline on `dev` and blind `heldout` (key authenticates and `nvidia/Nemotron-3.5-Super-VL` is live, awaiting Builder credits or small Billing top-up to clear `402 credit_balance_exhausted`).
 - Transfer from synthetic scenes to real handheld UK rental room footage (scheduled Feb 2027).
 
 ## Skeptical Judge Scores (1–10)

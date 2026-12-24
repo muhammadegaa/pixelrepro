@@ -13,6 +13,7 @@
     "eval:dev:quick": "node scripts/run-eval.ts --split dev --limit 3",
     "eval:heldout": "node scripts/run-eval.ts --split heldout",
     "eval:score": "node eval/score.ts",
+    "compare": "node scripts/compare-cli.ts",
     "nebius:check": "node scripts/check-nebius.ts",
     "nebius:smoke": "node scripts/check-nebius.ts --smoke"
   }
