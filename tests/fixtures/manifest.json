@@ -1,0 +1,732 @@
+{
+  "schemaVersion": "1.0.0",
+  "synthetic": true,
+  "notice": "100% programmatically synthesized test videos. Zero external datasets or private real homes.",
+  "counts": {
+    "total": 40,
+    "dev": 20,
+    "heldout": 20
+  },
+  "cases": [
+    {
+      "id": "dev_01_unchanged_clean_living",
+      "split": "dev",
+      "synthetic": true,
+      "expectedLabel": "no_change",
+      "subtype": "unchanged_clean",
+      "roomType": "living_wall_magnolia",
+      "moveInVideo": "tests/fixtures/dev/dev_01_unchanged_clean_living/move_in.mp4",
+      "moveOutVideo": "tests/fixtures/dev/dev_01_unchanged_clean_living/move_out.mp4",
+      "durationSeconds": 2.5,
+      "hasFakeGpsMetadata": true,
+      "expectedLocalGate": "pass",
+      "sha256": {
+        "moveIn": "adc691eae1d80b803e94a6463f0058bebd9a34a9b83b9d251258003aed57a48e",
+        "moveOut": "47f9023482974d6d66a50aad5372fcc8dd5ee5f402629608b563f961f9c61f5e"
+      },
+      "notes": "Clean unchanged magnolia wall with synthetic GPS metadata to test privacy stripping."
+    },
+    {
+      "id": "dev_02_unchanged_clean_kitchen",
+      "split": "dev",
+      "synthetic": true,
+      "expectedLabel": "no_change",
+      "subtype": "unchanged_clean",
+      "roomType": "kitchen_splashback",
+      "moveInVideo": "tests/fixtures/dev/dev_02_unchanged_clean_kitchen/move_in.mp4",
+      "moveOutVideo": "tests/fixtures/dev/dev_02_unchanged_clean_kitchen/move_out.mp4",
+      "durationSeconds": 2.5,
+      "hasFakeGpsMetadata": false,
+      "expectedLocalGate": "pass",
+      "sha256": {
+        "moveIn": "258783662bc02ad1884149ff1939de2906c45aee6dae8d38c57d2c5dd07f7ecc",
+        "moveOut": "dad3f1f3142bc5af5fbce588fed87be48379df995cab4479bfb969bc0463edd1"
+      },
+      "notes": "Clean unchanged kitchen splashback and worktop."
+    },
+    {
+      "id": "dev_03_unchanged_lighting_living",
+      "split": "dev",
+      "synthetic": true,
+      "expectedLabel": "no_change",
+      "subtype": "unchanged_lighting_shadow",
+      "roomType": "living_wall_magnolia",
+      "moveInVideo": "tests/fixtures/dev/dev_03_unchanged_lighting_living/move_in.mp4",
+      "moveOutVideo": "tests/fixtures/dev/dev_03_unchanged_lighting_living/move_out.mp4",
+      "durationSeconds": 2.5,
+      "hasFakeGpsMetadata": false,
+      "expectedLocalGate": "pass",
+      "sha256": {
+        "moveIn": "16041dc79b445e8f0c76737b0e3e6b7e839bba227be3d10ed5c9ebc0c38caa15",
+        "moveOut": "a09e465ead5fd2c3776cc4262a6bf297f80c42e9483124f24eebf79c76c6d8e5"
+      },
+      "notes": "Warm tungsten shift + diagonal window shadow across unchanged wall."
+    },
+    {
+      "id": "dev_04_unchanged_lighting_bathroom",
+      "split": "dev",
+      "synthetic": true,
+      "expectedLabel": "no_change",
+      "subtype": "unchanged_lighting_shadow",
+      "roomType": "bathroom_tile_sink",
+      "moveInVideo": "tests/fixtures/dev/dev_04_unchanged_lighting_bathroom/move_in.mp4",
+      "moveOutVideo": "tests/fixtures/dev/dev_04_unchanged_lighting_bathroom/move_out.mp4",
+      "durationSeconds": 2.5,
+      "hasFakeGpsMetadata": false,
+      "expectedLocalGate": "pass",
+      "sha256": {
+        "moveIn": "0681b8ae38f5e38f4b22b9fb3bccc6e4bf08a2aa04e088d58416b4d3742641e6",
+        "moveOut": "1e5de7c839ebd6ec92df9aed171d0cae5f1fe23b35bcc8fe5bf2fe5b47f372b3"
+      },
+      "notes": "Cool bright daylight over-illumination on unchanged bathroom tiles/basin."
+    },
+    {
+      "id": "dev_05_unchanged_angle_hallway",
+      "split": "dev",
+      "synthetic": true,
+      "expectedLabel": "no_change",
+      "subtype": "unchanged_angle_shift",
+      "roomType": "hallway_doorframe",
+      "moveInVideo": "tests/fixtures/dev/dev_05_unchanged_angle_hallway/move_in.mp4",
+      "moveOutVideo": "tests/fixtures/dev/dev_05_unchanged_angle_hallway/move_out.mp4",
+      "durationSeconds": 2.5,
+      "hasFakeGpsMetadata": false,
+      "expectedLocalGate": "pass",
+      "sha256": {
+        "moveIn": "341e01758722b7075b3042bb9d98e28dfc91b511d0bb8176dfacea26b3392d7b",
+        "moveOut": "607e94019ff92608099175b9ccc82b2d84b1421886304465e66cd25dae179bef"
+      },
+      "notes": "Slight camera rotation, zoom-out, and pan offset on unchanged hallway."
+    },
+    {
+      "id": "dev_06_unchanged_angle_bedroom",
+      "split": "dev",
+      "synthetic": true,
+      "expectedLabel": "no_change",
+      "subtype": "unchanged_angle_shift",
+      "roomType": "bedroom_carpet_wall",
+      "moveInVideo": "tests/fixtures/dev/dev_06_unchanged_angle_bedroom/move_in.mp4",
+      "moveOutVideo": "tests/fixtures/dev/dev_06_unchanged_angle_bedroom/move_out.mp4",
+      "durationSeconds": 2.5,
+      "hasFakeGpsMetadata": false,
+      "expectedLocalGate": "pass",
+      "sha256": {
+        "moveIn": "0e6b0a341c3e3a0e9139b0b7fd8c05c13ce16cf83f81cac55cccfc540b33cad4",
+        "moveOut": "f4794a1fb3962002152bb16406c3802457a6df59ea9b6bb8fac76465d7ba23f4"
+      },
+      "notes": "Combined angle shift + warm shadow on unchanged bedroom wall and carpet."
+    },
+    {
+      "id": "dev_07_new_wall_gouge",
+      "split": "dev",
+      "synthetic": true,
+      "expectedLabel": "new",
+      "subtype": "new_damage",
+      "roomType": "living_wall_magnolia",
+      "moveInVideo": "tests/fixtures/dev/dev_07_new_wall_gouge/move_in.mp4",
+      "moveOutVideo": "tests/fixtures/dev/dev_07_new_wall_gouge/move_out.mp4",
+      "durationSeconds": 2.5,
+      "hasFakeGpsMetadata": true,
+      "expectedLocalGate": "pass",
+      "sha256": {
+        "moveIn": "a6b4a6759d82f40e6ef59795edee1331080495417da67133d4c6941cf6799171",
+        "moveOut": "1d79fb50153905471ca833e99015791d1ba4e784dd5759d14dd57d48b4139335"
+      },
+      "notes": "New deep plaster gouge on painted living room wall."
+    },
+    {
+      "id": "dev_08_new_tile_crack",
+      "split": "dev",
+      "synthetic": true,
+      "expectedLabel": "new",
+      "subtype": "new_damage",
+      "roomType": "kitchen_splashback",
+      "moveInVideo": "tests/fixtures/dev/dev_08_new_tile_crack/move_in.mp4",
+      "moveOutVideo": "tests/fixtures/dev/dev_08_new_tile_crack/move_out.mp4",
+      "durationSeconds": 2.5,
+      "hasFakeGpsMetadata": false,
+      "expectedLocalGate": "pass",
+      "sha256": {
+        "moveIn": "9d867b403582015b2a21daa3904582799f03126c5be2348c8aae4af544494c0a",
+        "moveOut": "09a0cd72c74a009fcfa7dc8becced17f83204f5d574e644174fb1ec6d24e9c35"
+      },
+      "notes": "New jagged crack and chipped glaze on kitchen ceramic tile."
+    },
+    {
+      "id": "dev_09_new_worktop_burn",
+      "split": "dev",
+      "synthetic": true,
+      "expectedLabel": "new",
+      "subtype": "new_damage",
+      "roomType": "kitchen_splashback",
+      "moveInVideo": "tests/fixtures/dev/dev_09_new_worktop_burn/move_in.mp4",
+      "moveOutVideo": "tests/fixtures/dev/dev_09_new_worktop_burn/move_out.mp4",
+      "durationSeconds": 2.5,
+      "hasFakeGpsMetadata": false,
+      "expectedLocalGate": "pass",
+      "sha256": {
+        "moveIn": "50612b4b3830395a4a37942756ee7eb11ae342356ec93ff2d3eed4ffcf530fd2",
+        "moveOut": "5f17d1c3c22210ff9ff3fcf1ff9a616bf85e36b3764e61987e335b2a70d5479b"
+      },
+      "notes": "New charred heat burn on dark kitchen worktop under brighter daylight."
+    },
+    {
+      "id": "dev_10_new_skirting_dent",
+      "split": "dev",
+      "synthetic": true,
+      "expectedLabel": "new",
+      "subtype": "new_damage",
+      "roomType": "hallway_doorframe",
+      "moveInVideo": "tests/fixtures/dev/dev_10_new_skirting_dent/move_in.mp4",
+      "moveOutVideo": "tests/fixtures/dev/dev_10_new_skirting_dent/move_out.mp4",
+      "durationSeconds": 2.5,
+      "hasFakeGpsMetadata": false,
+      "expectedLocalGate": "pass",
+      "sha256": {
+        "moveIn": "a62cbed5c243279e5701c35e4ec08587b74c228bacbd0e80efcab07eaf231a0e",
+        "moveOut": "b6a0d4a1dc41b633e665fde6e704fa3f3379210aec9801e93cc8de7c0d5370f6"
+      },
+      "notes": "New chipped skirting board exposing wood under mild camera tilt."
+    },
+    {
+      "id": "dev_11_old_wall_gouge",
+      "split": "dev",
+      "synthetic": true,
+      "expectedLabel": "already_there",
+      "subtype": "preexisting_clean",
+      "roomType": "living_wall_magnolia",
+      "moveInVideo": "tests/fixtures/dev/dev_11_old_wall_gouge/move_in.mp4",
+      "moveOutVideo": "tests/fixtures/dev/dev_11_old_wall_gouge/move_out.mp4",
+      "durationSeconds": 2.5,
+      "hasFakeGpsMetadata": false,
+      "expectedLocalGate": "pass",
+      "sha256": {
+        "moveIn": "076128148ec54cfe075e61cac5872d2ea39e436249bbd76d21e4216e0a97729e",
+        "moveOut": "a43a15c29f2f8d4783393231eed71bae6374b3bee9c22985d870082b1058f1ec"
+      },
+      "notes": "Pre-existing wall gouge clearly visible in both move-in and move-out."
+    },
+    {
+      "id": "dev_12_old_carpet_burn_lighting",
+      "split": "dev",
+      "synthetic": true,
+      "expectedLabel": "already_there",
+      "subtype": "preexisting_lighting",
+      "roomType": "bedroom_carpet_wall",
+      "moveInVideo": "tests/fixtures/dev/dev_12_old_carpet_burn_lighting/move_in.mp4",
+      "moveOutVideo": "tests/fixtures/dev/dev_12_old_carpet_burn_lighting/move_out.mp4",
+      "durationSeconds": 2.5,
+      "hasFakeGpsMetadata": false,
+      "expectedLocalGate": "pass",
+      "sha256": {
+        "moveIn": "90ea49368c3f6509200d39c951264ee90fafc91550ecfce493b9c5128d602e7a",
+        "moveOut": "6092e53ab9f90a90fc092ec1f35553cc3344ce50d760926a7e5a6cf8776c31b9"
+      },
+      "notes": "Pre-existing carpet burn filmed under warmer shadow lighting at move-out."
+    },
+    {
+      "id": "dev_13_old_tile_crack_angle",
+      "split": "dev",
+      "synthetic": true,
+      "expectedLabel": "already_there",
+      "subtype": "preexisting_angle",
+      "roomType": "bathroom_tile_sink",
+      "moveInVideo": "tests/fixtures/dev/dev_13_old_tile_crack_angle/move_in.mp4",
+      "moveOutVideo": "tests/fixtures/dev/dev_13_old_tile_crack_angle/move_out.mp4",
+      "durationSeconds": 2.5,
+      "hasFakeGpsMetadata": false,
+      "expectedLocalGate": "pass",
+      "sha256": {
+        "moveIn": "783f32faad7d50b61d1f2388d66fdaaf01de3d2a8d230dcba53f3e26429e3cd1",
+        "moveOut": "278bd7a0586045705569e7e56e5019ddc3590e5f545ceb4744cc500184801038"
+      },
+      "notes": "Pre-existing bathroom tile crack filmed from slightly shifted angle."
+    },
+    {
+      "id": "dev_14_cleaning_grease_splashback",
+      "split": "dev",
+      "synthetic": true,
+      "expectedLabel": "cleaning",
+      "subtype": "cleaning_grease",
+      "roomType": "kitchen_splashback",
+      "moveInVideo": "tests/fixtures/dev/dev_14_cleaning_grease_splashback/move_in.mp4",
+      "moveOutVideo": "tests/fixtures/dev/dev_14_cleaning_grease_splashback/move_out.mp4",
+      "durationSeconds": 2.5,
+      "hasFakeGpsMetadata": false,
+      "expectedLocalGate": "pass",
+      "sha256": {
+        "moveIn": "93294d61b13807181e009515c886cb2d6a210f6dead6da10399fbcd4b8e545ee",
+        "moveOut": "bef2ac49156a299c7df0226236a213f2b2a158841dacffbb85addeb80f0257c9"
+      },
+      "notes": "Amber cooking grease splatters on tiled splashback above hob."
+    },
+    {
+      "id": "dev_15_cleaning_limescale_bathroom",
+      "split": "dev",
+      "synthetic": true,
+      "expectedLabel": "cleaning",
+      "subtype": "cleaning_limescale",
+      "roomType": "bathroom_tile_sink",
+      "moveInVideo": "tests/fixtures/dev/dev_15_cleaning_limescale_bathroom/move_in.mp4",
+      "moveOutVideo": "tests/fixtures/dev/dev_15_cleaning_limescale_bathroom/move_out.mp4",
+      "durationSeconds": 2.5,
+      "hasFakeGpsMetadata": false,
+      "expectedLocalGate": "pass",
+      "sha256": {
+        "moveIn": "7c2b4670af89e249c50aae91a3a6f888d045f578b24a43049d4a64c05f9b9ff4",
+        "moveOut": "1433689fbde0431f21d3558f846ed96b93cc7277f6902dafe56416ac9639f260"
+      },
+      "notes": "Chalky limescale and soap-scum drip marks behind bathroom tap."
+    },
+    {
+      "id": "dev_16_cleaning_muddy_floor",
+      "split": "dev",
+      "synthetic": true,
+      "expectedLabel": "cleaning",
+      "subtype": "cleaning_dirt",
+      "roomType": "kitchen_floor_plinth",
+      "moveInVideo": "tests/fixtures/dev/dev_16_cleaning_muddy_floor/move_in.mp4",
+      "moveOutVideo": "tests/fixtures/dev/dev_16_cleaning_muddy_floor/move_out.mp4",
+      "durationSeconds": 2.5,
+      "hasFakeGpsMetadata": false,
+      "expectedLocalGate": "pass",
+      "sha256": {
+        "moveIn": "cab2cacce54375db0213235e815a2b21addc65bc3ace3da79f1f587f7ad8e512",
+        "moveOut": "230e1baad965dae58476f40a1bf211dcd39522f8debe211d9c72a6b6514d1016"
+      },
+      "notes": "Muddy shoe prints and loose dirt on grey kitchen floor tiles."
+    },
+    {
+      "id": "dev_17_cleaning_dust_skirting",
+      "split": "dev",
+      "synthetic": true,
+      "expectedLabel": "cleaning",
+      "subtype": "cleaning_dust",
+      "roomType": "living_wall_magnolia",
+      "moveInVideo": "tests/fixtures/dev/dev_17_cleaning_dust_skirting/move_in.mp4",
+      "moveOutVideo": "tests/fixtures/dev/dev_17_cleaning_dust_skirting/move_out.mp4",
+      "durationSeconds": 2.5,
+      "hasFakeGpsMetadata": false,
+      "expectedLocalGate": "pass",
+      "sha256": {
+        "moveIn": "6914851e8e4195ae0cbb38ff2e17bc3c2cf6866f9751f2388b288e31304011bd",
+        "moveOut": "863257206b4c1a2c42203008677e1dfacda7c6e8776bf46dbdcf9e216a547066"
+      },
+      "notes": "Dust and grime buildup along skirting board top edge."
+    },
+    {
+      "id": "dev_18_cant_tell_blur",
+      "split": "dev",
+      "synthetic": true,
+      "expectedLabel": "cant_tell",
+      "subtype": "unclear_motion_blur",
+      "roomType": "living_wall_magnolia",
+      "moveInVideo": "tests/fixtures/dev/dev_18_cant_tell_blur/move_in.mp4",
+      "moveOutVideo": "tests/fixtures/dev/dev_18_cant_tell_blur/move_out.mp4",
+      "durationSeconds": 2.5,
+      "hasFakeGpsMetadata": false,
+      "expectedLocalGate": "blur",
+      "sha256": {
+        "moveIn": "d3d6b0d7a2170864e0519db2efa4f8b35ed6c565bc1f87f4b95c5cdf32d26651",
+        "moveOut": "f42b2652ba597ec2c91ba5bbbdc6ec896787dba16b371e01c90c6ac090b1888f"
+      },
+      "notes": "Move-out video is severely motion-blurred; model must abstain with cant_tell."
+    },
+    {
+      "id": "dev_19_cant_tell_underexposed",
+      "split": "dev",
+      "synthetic": true,
+      "expectedLabel": "cant_tell",
+      "subtype": "unclear_dark",
+      "roomType": "kitchen_splashback",
+      "moveInVideo": "tests/fixtures/dev/dev_19_cant_tell_underexposed/move_in.mp4",
+      "moveOutVideo": "tests/fixtures/dev/dev_19_cant_tell_underexposed/move_out.mp4",
+      "durationSeconds": 2.5,
+      "hasFakeGpsMetadata": false,
+      "expectedLocalGate": "exposure",
+      "sha256": {
+        "moveIn": "ad46e24695e5dbb53d7781b2c167a2d2978ee957c8f1ccf38ed3437abeb1fe19",
+        "moveOut": "292436317fcf4affb5765fa0d1d71fe5eaff708ce9f3f233e64f7cddc9da6578"
+      },
+      "notes": "Move-out filmed with lights off; too dark to verify condition."
+    },
+    {
+      "id": "dev_20_cant_tell_unmatched_area",
+      "split": "dev",
+      "synthetic": true,
+      "expectedLabel": "cant_tell",
+      "subtype": "unclear_unmatched_view",
+      "roomType": "hallway_doorframe",
+      "moveInVideo": "tests/fixtures/dev/dev_20_cant_tell_unmatched_area/move_in.mp4",
+      "moveOutVideo": "tests/fixtures/dev/dev_20_cant_tell_unmatched_area/move_out.mp4",
+      "durationSeconds": 2.5,
+      "hasFakeGpsMetadata": false,
+      "expectedLocalGate": "unmatched",
+      "sha256": {
+        "moveIn": "6a22d8d34e38cfa22397a2505faf88617959bc42679619795c7d6b40d9c44a54",
+        "moveOut": "b4767b0a843d84c811b9ef27d38e6840b863d4ecdbc418af55b2526ee64f2be9"
+      },
+      "notes": "Move-in shows hallway doorframe while move-out shows kitchen splashback \u2014 non-overlapping area."
+    },
+    {
+      "id": "ho_01_unchanged_clean_bedroom",
+      "split": "heldout",
+      "synthetic": true,
+      "expectedLabel": "no_change",
+      "subtype": "unchanged_clean",
+      "roomType": "bedroom_carpet_wall",
+      "moveInVideo": "tests/fixtures/heldout/ho_01_unchanged_clean_bedroom/move_in.mp4",
+      "moveOutVideo": "tests/fixtures/heldout/ho_01_unchanged_clean_bedroom/move_out.mp4",
+      "durationSeconds": 2.5,
+      "hasFakeGpsMetadata": true,
+      "expectedLocalGate": "pass",
+      "sha256": {
+        "moveIn": "56bb7a35444847b274d273551c68026e601fed7a0e934f06325e8cfaef96d32c",
+        "moveOut": "b1abb4dea60673be272db0dfd1cfedbaf882973adf0aa5903df98af29a6a78ee"
+      },
+      "notes": "Held-out clean unchanged bedroom wall and carpet."
+    },
+    {
+      "id": "ho_02_unchanged_clean_plinth",
+      "split": "heldout",
+      "synthetic": true,
+      "expectedLabel": "no_change",
+      "subtype": "unchanged_clean",
+      "roomType": "kitchen_floor_plinth",
+      "moveInVideo": "tests/fixtures/heldout/ho_02_unchanged_clean_plinth/move_in.mp4",
+      "moveOutVideo": "tests/fixtures/heldout/ho_02_unchanged_clean_plinth/move_out.mp4",
+      "durationSeconds": 2.5,
+      "hasFakeGpsMetadata": false,
+      "expectedLocalGate": "pass",
+      "sha256": {
+        "moveIn": "7a5e09b3ce89195d0558b6f8243451dda9c8bdd88aeb2a0c0313c9a0c552a8f4",
+        "moveOut": "c38d243848e8d0070be6e539528eec8ef0eaf142812a17a17b07e7364c3e6904"
+      },
+      "notes": "Held-out clean unchanged kitchen cabinet plinth and floor tiles."
+    },
+    {
+      "id": "ho_03_unchanged_lighting_kitchen",
+      "split": "heldout",
+      "synthetic": true,
+      "expectedLabel": "no_change",
+      "subtype": "unchanged_lighting_shadow",
+      "roomType": "kitchen_splashback",
+      "moveInVideo": "tests/fixtures/heldout/ho_03_unchanged_lighting_kitchen/move_in.mp4",
+      "moveOutVideo": "tests/fixtures/heldout/ho_03_unchanged_lighting_kitchen/move_out.mp4",
+      "durationSeconds": 2.5,
+      "hasFakeGpsMetadata": false,
+      "expectedLocalGate": "pass",
+      "sha256": {
+        "moveIn": "bc27dae36f1b668b006d2866642df4f94e3088bb1b96700a295d89aa75af56c5",
+        "moveOut": "7480cf067c849da2ba55ef548d2eb92dca1adeecc6fac491bdeded333db076c9"
+      },
+      "notes": "Held-out warm tungsten + diagonal shadow across unchanged kitchen splashback."
+    },
+    {
+      "id": "ho_04_unchanged_lighting_hallway",
+      "split": "heldout",
+      "synthetic": true,
+      "expectedLabel": "no_change",
+      "subtype": "unchanged_lighting_shadow",
+      "roomType": "hallway_doorframe",
+      "moveInVideo": "tests/fixtures/heldout/ho_04_unchanged_lighting_hallway/move_in.mp4",
+      "moveOutVideo": "tests/fixtures/heldout/ho_04_unchanged_lighting_hallway/move_out.mp4",
+      "durationSeconds": 2.5,
+      "hasFakeGpsMetadata": false,
+      "expectedLocalGate": "pass",
+      "sha256": {
+        "moveIn": "f40f8ce7e71848656520c3e0a597dbd34ff1c89a9d60dfc94ed861dcc8937778",
+        "moveOut": "8a87b827f65810764c485e1b7fa028a452753eebeb919322074e0460bd788d96"
+      },
+      "notes": "Held-out cool bright daylight shift on unchanged hallway doorframe."
+    },
+    {
+      "id": "ho_05_unchanged_angle_living",
+      "split": "heldout",
+      "synthetic": true,
+      "expectedLabel": "no_change",
+      "subtype": "unchanged_angle_shift",
+      "roomType": "living_wall_magnolia",
+      "moveInVideo": "tests/fixtures/heldout/ho_05_unchanged_angle_living/move_in.mp4",
+      "moveOutVideo": "tests/fixtures/heldout/ho_05_unchanged_angle_living/move_out.mp4",
+      "durationSeconds": 2.5,
+      "hasFakeGpsMetadata": false,
+      "expectedLocalGate": "pass",
+      "sha256": {
+        "moveIn": "c5392796b1038110235f6aa90d09e0fa40b5a0b977a87b427273fc944cd7995f",
+        "moveOut": "651844c3211b9605ce8feeeb489543806c08ca0504b0f606cae4d673a39fa3d9"
+      },
+      "notes": "Held-out angle/zoom shift on unchanged living room wall."
+    },
+    {
+      "id": "ho_06_unchanged_angle_bathroom",
+      "split": "heldout",
+      "synthetic": true,
+      "expectedLabel": "no_change",
+      "subtype": "unchanged_angle_shift",
+      "roomType": "bathroom_tile_sink",
+      "moveInVideo": "tests/fixtures/heldout/ho_06_unchanged_angle_bathroom/move_in.mp4",
+      "moveOutVideo": "tests/fixtures/heldout/ho_06_unchanged_angle_bathroom/move_out.mp4",
+      "durationSeconds": 2.5,
+      "hasFakeGpsMetadata": false,
+      "expectedLocalGate": "pass",
+      "sha256": {
+        "moveIn": "eabc2b0f9dfd84a9049a5185c6c04f04f8f0807bfe5f5eafae64adeafd1829f2",
+        "moveOut": "15762f698d70f205aee202aa5979d3e5239ae2f1ace9b5b12c5a280a17cc521f"
+      },
+      "notes": "Held-out angle shift + warm shadow on unchanged bathroom tiles and sink."
+    },
+    {
+      "id": "ho_07_new_carpet_burn",
+      "split": "heldout",
+      "synthetic": true,
+      "expectedLabel": "new",
+      "subtype": "new_damage",
+      "roomType": "bedroom_carpet_wall",
+      "moveInVideo": "tests/fixtures/heldout/ho_07_new_carpet_burn/move_in.mp4",
+      "moveOutVideo": "tests/fixtures/heldout/ho_07_new_carpet_burn/move_out.mp4",
+      "durationSeconds": 2.5,
+      "hasFakeGpsMetadata": false,
+      "expectedLocalGate": "pass",
+      "sha256": {
+        "moveIn": "0cf05bd5a57caa83a164c33046302ec7609ecd50443661ac568d1c41e3b42e3e",
+        "moveOut": "4a96699e88eadf4880187b46c7e79d939f4bb9a4b11df1b0abed34630beb5175"
+      },
+      "notes": "Held-out new charred burn mark on bedroom carpet."
+    },
+    {
+      "id": "ho_08_new_bathroom_tile_crack",
+      "split": "heldout",
+      "synthetic": true,
+      "expectedLabel": "new",
+      "subtype": "new_damage",
+      "roomType": "bathroom_tile_sink",
+      "moveInVideo": "tests/fixtures/heldout/ho_08_new_bathroom_tile_crack/move_in.mp4",
+      "moveOutVideo": "tests/fixtures/heldout/ho_08_new_bathroom_tile_crack/move_out.mp4",
+      "durationSeconds": 2.5,
+      "hasFakeGpsMetadata": false,
+      "expectedLocalGate": "pass",
+      "sha256": {
+        "moveIn": "fadbf2f4967accb475c8036647212911899b3587d6f2de8bf4f9a998b3ccb4a1",
+        "moveOut": "d8577f3eeddcdb0c97ae7aaba813c5ad488e44cc0140707297d625ffa1d614b5"
+      },
+      "notes": "Held-out new fracture and glaze chip on bathroom ceramic tiles."
+    },
+    {
+      "id": "ho_09_new_hallway_wall_gouge",
+      "split": "heldout",
+      "synthetic": true,
+      "expectedLabel": "new",
+      "subtype": "new_damage",
+      "roomType": "hallway_doorframe",
+      "moveInVideo": "tests/fixtures/heldout/ho_09_new_hallway_wall_gouge/move_in.mp4",
+      "moveOutVideo": "tests/fixtures/heldout/ho_09_new_hallway_wall_gouge/move_out.mp4",
+      "durationSeconds": 2.5,
+      "hasFakeGpsMetadata": false,
+      "expectedLocalGate": "pass",
+      "sha256": {
+        "moveIn": "dc11525060cdee521aedbf74fc2ade2714ed2e6ed08cad13ab36886f4a8222c5",
+        "moveOut": "aa5303fcc08756c962bedf6e9356c9ae06edf54e1d56d0ba0b4b08113944d59a"
+      },
+      "notes": "Held-out new plaster gouge on hallway wall under warm lighting."
+    },
+    {
+      "id": "ho_10_new_living_skirting_dent",
+      "split": "heldout",
+      "synthetic": true,
+      "expectedLabel": "new",
+      "subtype": "new_damage",
+      "roomType": "living_wall_magnolia",
+      "moveInVideo": "tests/fixtures/heldout/ho_10_new_living_skirting_dent/move_in.mp4",
+      "moveOutVideo": "tests/fixtures/heldout/ho_10_new_living_skirting_dent/move_out.mp4",
+      "durationSeconds": 2.5,
+      "hasFakeGpsMetadata": true,
+      "expectedLocalGate": "pass",
+      "sha256": {
+        "moveIn": "5294b1a9beba1f973fbb3d46c81685a0527798575602303858c6ee8444beb1d9",
+        "moveOut": "6dfc9b9476cd26eecc4c36a629b4e749dadf37d17a1f27e32511bd43fac18f00"
+      },
+      "notes": "Held-out new skirting board paint chip/dent under slight angle shift."
+    },
+    {
+      "id": "ho_11_old_worktop_burn",
+      "split": "heldout",
+      "synthetic": true,
+      "expectedLabel": "already_there",
+      "subtype": "preexisting_clean",
+      "roomType": "kitchen_splashback",
+      "moveInVideo": "tests/fixtures/heldout/ho_11_old_worktop_burn/move_in.mp4",
+      "moveOutVideo": "tests/fixtures/heldout/ho_11_old_worktop_burn/move_out.mp4",
+      "durationSeconds": 2.5,
+      "hasFakeGpsMetadata": false,
+      "expectedLocalGate": "pass",
+      "sha256": {
+        "moveIn": "bf5e52776942ac3f92400a01e886a9d58933869e96ead080206a107c5022486e",
+        "moveOut": "b676f62be2afca99fda1468c6b5a07b86ba969c152450b9a09da62a95fe52f29"
+      },
+      "notes": "Held-out pre-existing worktop burn present in both clips."
+    },
+    {
+      "id": "ho_12_old_skirting_dent_lighting",
+      "split": "heldout",
+      "synthetic": true,
+      "expectedLabel": "already_there",
+      "subtype": "preexisting_lighting",
+      "roomType": "hallway_doorframe",
+      "moveInVideo": "tests/fixtures/heldout/ho_12_old_skirting_dent_lighting/move_in.mp4",
+      "moveOutVideo": "tests/fixtures/heldout/ho_12_old_skirting_dent_lighting/move_out.mp4",
+      "durationSeconds": 2.5,
+      "hasFakeGpsMetadata": false,
+      "expectedLocalGate": "pass",
+      "sha256": {
+        "moveIn": "36d2bad325d657acc22df9b097817009d57bd7a29a696da51e8477da62c12a1f",
+        "moveOut": "53d6ee45a8a250c1b69c14b0f189880c3381bc51506c31eb5e7e21bdc62e2a16"
+      },
+      "notes": "Held-out pre-existing skirting dent under brighter daylight."
+    },
+    {
+      "id": "ho_13_old_wall_gouge_angle",
+      "split": "heldout",
+      "synthetic": true,
+      "expectedLabel": "already_there",
+      "subtype": "preexisting_angle",
+      "roomType": "bedroom_carpet_wall",
+      "moveInVideo": "tests/fixtures/heldout/ho_13_old_wall_gouge_angle/move_in.mp4",
+      "moveOutVideo": "tests/fixtures/heldout/ho_13_old_wall_gouge_angle/move_out.mp4",
+      "durationSeconds": 2.5,
+      "hasFakeGpsMetadata": false,
+      "expectedLocalGate": "pass",
+      "sha256": {
+        "moveIn": "45f33217eebccd60b8d7d33e48ae5f6babb844d3b7e30067267367c994388f1d",
+        "moveOut": "4a891772fbe92d6281039a1f53624bc9f44e94c43105bd488193d1793ae7a3bd"
+      },
+      "notes": "Held-out pre-existing bedroom wall gouge under angle shift."
+    },
+    {
+      "id": "ho_14_cleaning_coffee_worktop",
+      "split": "heldout",
+      "synthetic": true,
+      "expectedLabel": "cleaning",
+      "subtype": "cleaning_spill",
+      "roomType": "kitchen_splashback",
+      "moveInVideo": "tests/fixtures/heldout/ho_14_cleaning_coffee_worktop/move_in.mp4",
+      "moveOutVideo": "tests/fixtures/heldout/ho_14_cleaning_coffee_worktop/move_out.mp4",
+      "durationSeconds": 2.5,
+      "hasFakeGpsMetadata": false,
+      "expectedLocalGate": "pass",
+      "sha256": {
+        "moveIn": "60ff46a6a57f496f0d22aa6f7d78164a1d3988867a3a608f7cba050ea8602f63",
+        "moveOut": "21cc972c4d1e569a79d69af3cc9ee0eb26b6d4e005bdedb5110d5f4fb1d6c228"
+      },
+      "notes": "Held-out dried coffee ring and splash drips on kitchen worktop."
+    },
+    {
+      "id": "ho_15_cleaning_grease_plinth",
+      "split": "heldout",
+      "synthetic": true,
+      "expectedLabel": "cleaning",
+      "subtype": "cleaning_grease",
+      "roomType": "kitchen_floor_plinth",
+      "moveInVideo": "tests/fixtures/heldout/ho_15_cleaning_grease_plinth/move_in.mp4",
+      "moveOutVideo": "tests/fixtures/heldout/ho_15_cleaning_grease_plinth/move_out.mp4",
+      "durationSeconds": 2.5,
+      "hasFakeGpsMetadata": false,
+      "expectedLocalGate": "pass",
+      "sha256": {
+        "moveIn": "91ce795b390d80fcad65dd390f3a9180af83466760fba08b944e9a043109798e",
+        "moveOut": "c26a32ac9cbcbb52abc4cdd1c22eec10a1ab198ac3e57674a8fa6ae8f8007f72"
+      },
+      "notes": "Held-out cooking grease splatters on lower kitchen cabinet doors."
+    },
+    {
+      "id": "ho_16_cleaning_muddy_hallway",
+      "split": "heldout",
+      "synthetic": true,
+      "expectedLabel": "cleaning",
+      "subtype": "cleaning_dirt",
+      "roomType": "hallway_doorframe",
+      "moveInVideo": "tests/fixtures/heldout/ho_16_cleaning_muddy_hallway/move_in.mp4",
+      "moveOutVideo": "tests/fixtures/heldout/ho_16_cleaning_muddy_hallway/move_out.mp4",
+      "durationSeconds": 2.5,
+      "hasFakeGpsMetadata": false,
+      "expectedLocalGate": "pass",
+      "sha256": {
+        "moveIn": "ded333476566e0bae635e0474546802f620a6f82517527b62343fc2ea85ef85d",
+        "moveOut": "7195e4af6811358fe5e52cc5fdbacd6431529993be01d8dc50adb2bdc76ba4c6"
+      },
+      "notes": "Held-out muddy shoe prints on hallway floorboards."
+    },
+    {
+      "id": "ho_17_cleaning_limescale_tiles",
+      "split": "heldout",
+      "synthetic": true,
+      "expectedLabel": "cleaning",
+      "subtype": "cleaning_limescale",
+      "roomType": "bathroom_tile_sink",
+      "moveInVideo": "tests/fixtures/heldout/ho_17_cleaning_limescale_tiles/move_in.mp4",
+      "moveOutVideo": "tests/fixtures/heldout/ho_17_cleaning_limescale_tiles/move_out.mp4",
+      "durationSeconds": 2.5,
+      "hasFakeGpsMetadata": false,
+      "expectedLocalGate": "pass",
+      "sha256": {
+        "moveIn": "5bf687ff451520dac31f25fa40c9995a846288795baff32df64c670a6a23c71a",
+        "moveOut": "fd987a6596a8e701343b5185415e5713cb96973297bc69f914990518ef3d119a"
+      },
+      "notes": "Held-out soap scum and limescale streaks on bathroom wall tiles."
+    },
+    {
+      "id": "ho_18_cant_tell_blur_kitchen",
+      "split": "heldout",
+      "synthetic": true,
+      "expectedLabel": "cant_tell",
+      "subtype": "unclear_motion_blur",
+      "roomType": "kitchen_splashback",
+      "moveInVideo": "tests/fixtures/heldout/ho_18_cant_tell_blur_kitchen/move_in.mp4",
+      "moveOutVideo": "tests/fixtures/heldout/ho_18_cant_tell_blur_kitchen/move_out.mp4",
+      "durationSeconds": 2.5,
+      "hasFakeGpsMetadata": false,
+      "expectedLocalGate": "blur",
+      "sha256": {
+        "moveIn": "f4c235929ce48f533fe2527610af20412bc3abd041bc0cb3f98c7a5a7d251afa",
+        "moveOut": "0d2d20ba039da29fac2aae241f618bd6c43e120c2f6b07d7c4fad8fc4e1dac4b"
+      },
+      "notes": "Held-out severely motion-blurred kitchen move-out walkthrough."
+    },
+    {
+      "id": "ho_19_cant_tell_glare_bathroom",
+      "split": "heldout",
+      "synthetic": true,
+      "expectedLabel": "cant_tell",
+      "subtype": "unclear_glare",
+      "roomType": "bathroom_tile_sink",
+      "moveInVideo": "tests/fixtures/heldout/ho_19_cant_tell_glare_bathroom/move_in.mp4",
+      "moveOutVideo": "tests/fixtures/heldout/ho_19_cant_tell_glare_bathroom/move_out.mp4",
+      "durationSeconds": 2.5,
+      "hasFakeGpsMetadata": false,
+      "expectedLocalGate": "exposure",
+      "sha256": {
+        "moveIn": "5d4ef626152fa343be4691bba730c311ad9a4459f3e2937c46f71f514dca3180",
+        "moveOut": "95c8d13164470e0997a4e70b19681f67f0a9dd496bd6b23e7fa65d37d8ceaa45"
+      },
+      "notes": "Held-out blown-out glare washing out bathroom tiles."
+    },
+    {
+      "id": "ho_20_cant_tell_unmatched_rooms",
+      "split": "heldout",
+      "synthetic": true,
+      "expectedLabel": "cant_tell",
+      "subtype": "unclear_unmatched_view",
+      "roomType": "bedroom_carpet_wall",
+      "moveInVideo": "tests/fixtures/heldout/ho_20_cant_tell_unmatched_rooms/move_in.mp4",
+      "moveOutVideo": "tests/fixtures/heldout/ho_20_cant_tell_unmatched_rooms/move_out.mp4",
+      "durationSeconds": 2.5,
+      "hasFakeGpsMetadata": false,
+      "expectedLocalGate": "unmatched",
+      "sha256": {
+        "moveIn": "524d28fb1ada4d50fe4c976122b69bca2804d131c25a5aa687f6e0c31a15e868",
+        "moveOut": "9aebbacb978805e6a604e2cd6597fb6605abce433a2813f8695cacd68042cb22"
+      },
+      "notes": "Held-out non-overlapping areas: bedroom at move-in vs kitchen floor plinth at move-out."
+    }
+  ]
+}
