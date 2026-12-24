@@ -14,6 +14,7 @@ import type { ExtractedFrame, MatchedFramePair } from "./types.ts";
 export const MATCH_THRESHOLDS = {
   maxShiftX: 12, // +/- 15% of 80px width
   maxShiftY: 6,  // +/- 13% of 45px height
+  scales: [0.88, 1.0, 1.12] as const, // Tolerates slight zoom / step-back on real handheld phone video
   minCombinedMatchScore: 0.45,
 } as const;
 
@@ -191,31 +192,83 @@ function scoreShift(
   return { edgeCosineSim, lumaZncc, combined };
 }
 
+function resampleRgbCentered(
+  rgb: Uint8Array,
+  width: number,
+  height: number,
+  scale: number,
+): Uint8Array {
+  if (Math.abs(scale - 1.0) < 1e-4) return rgb;
+  const out = new Uint8Array(width * height * 3);
+  const cx = (width - 1) / 2;
+  const cy = (height - 1) / 2;
+
+  for (let y = 0; y < height; y++) {
+    const sy = cy + (y - cy) / scale;
+    const y0 = Math.max(0, Math.min(height - 1, Math.floor(sy)));
+    const y1 = Math.max(0, Math.min(height - 1, y0 + 1));
+    const fy = Math.max(0, Math.min(1, sy - y0));
+    for (let x = 0; x < width; x++) {
+      const sx = cx + (x - cx) / scale;
+      const x0 = Math.max(0, Math.min(width - 1, Math.floor(sx)));
+      const x1 = Math.max(0, Math.min(width - 1, x0 + 1));
+      const fx = Math.max(0, Math.min(1, sx - x0));
+
+      const i00 = (y0 * width + x0) * 3;
+      const i10 = (y0 * width + x1) * 3;
+      const i01 = (y1 * width + x0) * 3;
+      const i11 = (y1 * width + x1) * 3;
+      const o = (y * width + x) * 3;
+
+      for (let c = 0; c < 3; c++) {
+        const top = rgb[i00 + c] * (1 - fx) + rgb[i10 + c] * fx;
+        const bot = rgb[i01 + c] * (1 - fx) + rgb[i11 + c] * fx;
+        out[o + c] = Math.round(top * (1 - fy) + bot * fy);
+      }
+    }
+  }
+  return out;
+}
+
 export function compareFramePair(
   frameIn: ExtractedFrame,
   frameOut: ExtractedFrame,
   pairId: string,
 ): MatchedFramePair {
   const mapA = buildStructuralMaps(frameIn.rgbLowRes, frameIn.lowResWidth, frameIn.lowResHeight);
-  const mapB = buildStructuralMaps(frameOut.rgbLowRes, frameOut.lowResWidth, frameOut.lowResHeight);
 
   let bestDx = 0;
   let bestDy = 0;
   let best = { edgeCosineSim: -1, lumaZncc: -1, combined: -1 };
+  let bestMapB: StructuralMaps | null = null;
 
-  for (let dy = -MATCH_THRESHOLDS.maxShiftY; dy <= MATCH_THRESHOLDS.maxShiftY; dy += 2) {
-    for (let dx = -MATCH_THRESHOLDS.maxShiftX; dx <= MATCH_THRESHOLDS.maxShiftX; dx += 2) {
-      const s = scoreShift(mapA, mapB, dx, dy);
-      if (s.combined > best.combined) {
-        best = s;
-        bestDx = dx;
-        bestDy = dy;
+  for (const scale of MATCH_THRESHOLDS.scales) {
+    const scaledRgb = resampleRgbCentered(
+      frameOut.rgbLowRes,
+      frameOut.lowResWidth,
+      frameOut.lowResHeight,
+      scale,
+    );
+    const mapB = buildStructuralMaps(scaledRgb, frameOut.lowResWidth, frameOut.lowResHeight);
+
+    for (let dy = -MATCH_THRESHOLDS.maxShiftY; dy <= MATCH_THRESHOLDS.maxShiftY; dy += 2) {
+      for (let dx = -MATCH_THRESHOLDS.maxShiftX; dx <= MATCH_THRESHOLDS.maxShiftX; dx += 2) {
+        const s = scoreShift(mapA, mapB, dx, dy);
+        if (s.combined > best.combined) {
+          best = s;
+          bestDx = dx;
+          bestDy = dy;
+          bestMapB = mapB;
+        }
       }
     }
   }
 
   const refDx = bestDx;
   const refDy = bestDy;
+  const refineMapB =
+    bestMapB ?? buildStructuralMaps(frameOut.rgbLowRes, frameOut.lowResWidth, frameOut.lowResHeight);
+
   for (
     let dy = Math.max(-MATCH_THRESHOLDS.maxShiftY, refDy - 1);
     dy <= Math.min(MATCH_THRESHOLDS.maxShiftY, refDy + 1);
@@ -226,7 +279,7 @@ export function compareFramePair(
       dx <= Math.min(MATCH_THRESHOLDS.maxShiftX, refDx + 1);
       dx++
     ) {
-      const s = scoreShift(mapA, mapB, dx, dy);
+      const s = scoreShift(mapA, refineMapB, dx, dy);
       if (s.combined > best.combined) {
         best = s;
         bestDx = dx;

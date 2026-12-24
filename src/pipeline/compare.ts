@@ -4,6 +4,7 @@
  * Compares matched sharp move-in and move-out frame pairs and emits structured candidate findings.
  */
 
+import fs from "node:fs";
 import {
   extractJsonObject,
   fileToDataUrl,
@@ -101,23 +102,52 @@ export function selectPairsForComparison(
   return chosen;
 }
 
-export async function compareMatchedPairs(
-  client: NebiusClient,
+export interface NativeVideoCompareInput {
+  cleanMoveInPath: string;
+  cleanMoveOutPath: string;
+  maxCombinedBytes?: number;
+}
+
+const DEFAULT_MAX_NATIVE_VIDEO_BYTES = 10 * 1024 * 1024; // 10 MB combined safety cap for base64 data URIs
+
+export function buildCompareContentParts(
   pairs: MatchedFramePair[],
   maxPairs = 6,
-): Promise<{
-  overallLabel: FindingLabel;
-  candidates: CandidateFinding[];
-  apiCalls: number;
-}> {
-  // Select temporally spread matched pairs (up to 6) so full room sweeps are inspected within 1M context
+  nativeVideo?: NativeVideoCompareInput,
+): { content: ContentPart[]; selected: MatchedFramePair[]; usedNativeVideo: boolean } {
   const selected = selectPairsForComparison(pairs, maxPairs);
-  const content: ContentPart[] = [
-    {
+  const content: ContentPart[] = [];
+
+  let usedNativeVideo = false;
+  if (nativeVideo) {
+    const inSize = fs.statSync(nativeVideo.cleanMoveInPath).size;
+    const outSize = fs.statSync(nativeVideo.cleanMoveOutPath).size;
+    const cap = nativeVideo.maxCombinedBytes ?? DEFAULT_MAX_NATIVE_VIDEO_BYTES;
+    if (inSize + outSize <= cap) {
+      usedNativeVideo = true;
+      content.push({
+        type: "text",
+        text: `Compare the full scrubbed MOVE-IN and MOVE-OUT MP4 room walkthroughs natively, cross-referenced against the ${selected.length} matched sharp anchor frame pair(s) below. Look carefully at BOTH walkthroughs before calling any mark "new".`,
+      });
+      content.push({ type: "text", text: "--- FULL MOVE-IN WALKTHROUGH VIDEO (scrubbed MP4) ---" });
+      content.push({
+        type: "video_url",
+        video_url: { url: fileToDataUrl(nativeVideo.cleanMoveInPath, "video/mp4") },
+      });
+      content.push({ type: "text", text: "--- FULL MOVE-OUT WALKTHROUGH VIDEO (scrubbed MP4) ---" });
+      content.push({
+        type: "video_url",
+        video_url: { url: fileToDataUrl(nativeVideo.cleanMoveOutPath, "video/mp4") },
+      });
+    }
+  }
+
+  if (!usedNativeVideo) {
+    content.push({
       type: "text",
       text: `Compare ${selected.length} matched frame pair(s) from move-in vs move-out. Look carefully at BOTH frames before claiming any difference is "new".`,
-    },
-  ];
+    });
+  }
 
   for (const pair of selected) {
     content.push({
@@ -142,6 +172,22 @@ export async function compareMatchedPairs(
     type: "text",
     text: "Respond with strict JSON only.",
   });
+
+  return { content, selected, usedNativeVideo };
+}
+
+export async function compareMatchedPairs(
+  client: NebiusClient,
+  pairs: MatchedFramePair[],
+  maxPairs = 6,
+  nativeVideo?: NativeVideoCompareInput,
+): Promise<{
+  overallLabel: FindingLabel;
+  candidates: CandidateFinding[];
+  apiCalls: number;
+  usedNativeVideo: boolean;
+}> {
+  const { content, selected, usedNativeVideo } = buildCompareContentParts(pairs, maxPairs, nativeVideo);
 
   const messages: ChatMessage[] = [
     { role: "system", content: COMPARE_SYSTEM_PROMPT },
@@ -187,5 +233,5 @@ export async function compareMatchedPairs(
     });
   }
 
-  return { overallLabel, candidates, apiCalls: 1 };
+  return { overallLabel, candidates, apiCalls: 1, usedNativeVideo };
 }

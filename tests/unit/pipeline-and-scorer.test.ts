@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { scorePredictions, type ManifestFile, type PredictionFile } from "../../eval/score.ts";
-import { selectPairsForComparison } from "../../src/pipeline/compare.ts";
+import { buildCompareContentParts, selectPairsForComparison } from "../../src/pipeline/compare.ts";
 import { recommendedKeyframeCount } from "../../src/pipeline/frames.ts";
 import {
   extractJsonObject,
@@ -247,6 +247,9 @@ test("inline scrubbed frame export + printable HTML/JSON evidence pack enforces 
   assert.ok(html.includes("Kitchen &lt;script&gt;alert(1)&lt;/script&gt;"));
   assert.ok(html.includes("Blurry clip noted &amp; confirmed"));
   assert.ok(html.includes("data:image/jpeg;base64,"));
+  assert.ok(report.privacyAudit.chainOfCustody?.moveInSha256.length === 64);
+  assert.ok(report.privacyAudit.chainOfCustody?.moveOutSha256.length === 64);
+  assert.ok(html.includes("Original File Chain-of-Custody"));
 
   const jsonDismissed = JSON.parse(
     exportReportJson(report, {
@@ -257,4 +260,39 @@ test("inline scrubbed frame export + printable HTML/JSON evidence pack enforces 
 
   assert.equal(jsonDismissed.disclaimer, EVIDENCE_DISCLAIMER);
   assert.equal(jsonDismissed.findings.length, 0, "Dismissed findings should be omitted from default export");
+});
+
+test("buildCompareContentParts embeds native video_url when within byte cap and falls back cleanly when over cap", () => {
+  const moveInMp4 = path.join(ROOT, "tests/fixtures/dev/dev_01_unchanged_clean_living/move_in.mp4");
+  const moveOutMp4 = path.join(ROOT, "tests/fixtures/dev/dev_01_unchanged_clean_living/move_out.mp4");
+  const previewPng = path.join(ROOT, "tests/fixtures/previews/dev_01_unchanged_clean_living.png");
+  const pair: MatchedFramePair = {
+    pairId: "pair_1",
+    moveInTimestampSec: 1.0,
+    moveOutTimestampSec: 1.0,
+    moveInImagePath: previewPng,
+    moveOutImagePath: previewPng,
+    edgeCosineSim: 0.9,
+    lumaZncc: 0.9,
+    combinedMatchScore: 0.9,
+    shiftXFrac: 0,
+    shiftYFrac: 0,
+    overlapStatus: "matched",
+  };
+
+  const withVideo = buildCompareContentParts([pair], 4, {
+    cleanMoveInPath: moveInMp4,
+    cleanMoveOutPath: moveOutMp4,
+  });
+  assert.equal(withVideo.usedNativeVideo, true);
+  const videoParts = withVideo.content.filter((p) => p.type === "video_url");
+  assert.equal(videoParts.length, 2);
+
+  const overCap = buildCompareContentParts([pair], 4, {
+    cleanMoveInPath: moveInMp4,
+    cleanMoveOutPath: moveOutMp4,
+    maxCombinedBytes: 100,
+  });
+  assert.equal(overCap.usedNativeVideo, false);
+  assert.equal(overCap.content.filter((p) => p.type === "video_url").length, 0);
 });

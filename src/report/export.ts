@@ -222,6 +222,15 @@ export function exportReportHtml(report: ComparisonReport, options: ExportOption
     reviewed.privacyAudit.uploadsDeleted &&
     reviewed.privacyAudit.locationTagsAfter.length === 0;
 
+  const custody = reviewed.privacyAudit.chainOfCustody;
+  const custodyHtml = custody
+    ? `<section class="custody-box">
+      <strong>Original File Chain-of-Custody (keep your original unedited MP4s for UK TDS/DPS/MyDeposits adjudication):</strong>
+      <div>Move-in SHA-256: <code>${escapeHtml(custody.moveInSha256.slice(0, 24))}&hellip;</code>${custody.moveInRecordedAt ? ` &middot; Recorded: ${escapeHtml(custody.moveInRecordedAt)}` : ""}</div>
+      <div>Move-out SHA-256: <code>${escapeHtml(custody.moveOutSha256.slice(0, 24))}&hellip;</code>${custody.moveOutRecordedAt ? ` &middot; Recorded: ${escapeHtml(custody.moveOutRecordedAt)}` : ""}</div>
+    </section>`
+    : "";
+
   const cardsHtml =
     visibleFindings.length > 0
       ? visibleFindings.map(renderFindingCard).join("\n")
@@ -293,6 +302,19 @@ export function exportReportHtml(report: ComparisonReport, options: ExportOption
       background: #fef2f2;
       border-color: #fca5a5;
       color: #991b1b;
+    }
+    .custody-box {
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      color: #1e3a8a;
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-size: 12px;
+      margin-bottom: 16px;
+    }
+    .custody-box code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
     }
     .card {
       border: 1px solid #e5e7eb;
@@ -386,6 +408,8 @@ export function exportReportHtml(report: ComparisonReport, options: ExportOption
       &middot; Audio stripped: ${reviewed.privacyAudit.audioStripped ? "YES" : "NO"}
       &middot; Temporary uploads deleted: ${reviewed.privacyAudit.uploadsDeleted ? "YES" : "NO"}
     </section>
+
+    ${custodyHtml}
 
     <section class="stats" aria-label="Finding summary counts">
       <div class="stat"><strong>${counts.new}</strong><span>Possible New Damage</span></div>

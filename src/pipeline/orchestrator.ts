@@ -26,6 +26,7 @@ import { verifyFindingsAdversarially } from "./verify.ts";
 export interface PipelineOptions {
   offlineStagesOnly?: boolean;
   includeInlineFrames?: boolean;
+  includeNativeVideo?: boolean;
   sampleFps?: number;
   maxKeyframes?: number;
   maxComparePairs?: number;
@@ -182,7 +183,12 @@ export async function runDepositProofPipeline(
     const client = options.nebiusClient ?? new NebiusClient();
     baseReport.model.modelId = client.modelId;
 
-    const stage3 = await compareMatchedPairs(client, matchedPairs, options.maxComparePairs ?? 6);
+    const stage3 = await compareMatchedPairs(
+      client,
+      matchedPairs,
+      options.maxComparePairs ?? 6,
+      options.includeNativeVideo ? { cleanMoveInPath, cleanMoveOutPath } : undefined,
+    );
     const stage4 = await verifyFindingsAdversarially(client, stage3.candidates, matchedPairs);
 
     const verifyMap = new Map(stage4.verifications.map((v) => [v.findingId, v]));

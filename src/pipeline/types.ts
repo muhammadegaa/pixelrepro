@@ -23,6 +23,12 @@ export interface PrivacyAudit {
   locationTagsBefore: string[];
   locationTagsAfter: string[];
   uploadsDeleted: boolean;
+  chainOfCustody?: {
+    moveInSha256: string;
+    moveOutSha256: string;
+    moveInRecordedAt: string | null;
+    moveOutRecordedAt: string | null;
+  };
 }
 
 export interface VideoProbeInfo {

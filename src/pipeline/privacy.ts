@@ -7,6 +7,7 @@
  * - Guarantees ephemeral temp run directory cleanup.
  */
 
+import crypto from "node:crypto";
 import { execFile } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -151,6 +152,20 @@ export async function scrubVideoMetadata(
   return { beforeProbe, afterProbe, sensitiveBefore, sensitiveAfter };
 }
 
+export function sha256File(filePath: string): string {
+  return crypto.createHash("sha256").update(fs.readFileSync(filePath)).digest("hex");
+}
+
+export function extractRecordedAt(tags: Record<string, string>): string | null {
+  for (const [key, val] of Object.entries(tags)) {
+    const rawKey = key.includes(":") ? key.slice(key.indexOf(":") + 1) : key;
+    if (/^creation_time$/i.test(rawKey) && val.trim()) {
+      return val.trim();
+    }
+  }
+  return null;
+}
+
 export async function scrubVideoPair(
   moveInPath: string,
   moveOutPath: string,
@@ -164,6 +179,9 @@ export async function scrubVideoPair(
 }> {
   const cleanMoveInPath = path.join(runDir, "clean_move_in.mp4");
   const cleanMoveOutPath = path.join(runDir, "clean_move_out.mp4");
+
+  const moveInSha256 = sha256File(moveInPath);
+  const moveOutSha256 = sha256File(moveOutPath);
 
   const [resIn, resOut] = await Promise.all([
     scrubVideoMetadata(moveInPath, cleanMoveInPath),
@@ -187,6 +205,12 @@ export async function scrubVideoPair(
         ...resOut.sensitiveAfter.map((t) => `move_out:${t}`),
       ],
       uploadsDeleted: false, // set true after cleanupRunDir() in orchestrator finally block
+      chainOfCustody: {
+        moveInSha256,
+        moveOutSha256,
+        moveInRecordedAt: extractRecordedAt(resIn.beforeProbe.tags),
+        moveOutRecordedAt: extractRecordedAt(resOut.beforeProbe.tags),
+      },
     },
   };
 }

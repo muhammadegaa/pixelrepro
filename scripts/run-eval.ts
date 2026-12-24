@@ -74,6 +74,7 @@ async function main() {
 
   const limitIdx = process.argv.indexOf("--limit");
   const limit = limitIdx >= 0 ? Number(process.argv[limitIdx + 1]) : undefined;
+  const includeNativeVideo = process.argv.includes("--native-video");
 
   const manifest = JSON.parse(
     fs.readFileSync(path.join(ROOT, "tests/fixtures/manifest.json"), "utf8"),
@@ -96,7 +97,7 @@ async function main() {
     process.stdout.write(`  ${tc.id} (expected=${tc.expectedLabel}) ... `);
 
     const [pipeReport, baseReport] = await Promise.all([
-      runDepositProofPipeline(inPath, outPath, { nebiusClient: client }),
+      runDepositProofPipeline(inPath, outPath, { nebiusClient: client, includeNativeVideo }),
       runPlainPromptBaseline(inPath, outPath, client),
     ]);
 
