@@ -19,9 +19,9 @@ You ONLY report visual evidence — never legal advice, fault rulings, or cost e
 
 Compare the matched MOVE-IN and MOVE-OUT frame pairs from the same room.
 Classify the visual evidence strictly into one of five labels:
-- "no_change": Same physical condition. Ignore shadows, warm/cool lighting shifts, brightness differences, or slight camera angle/zoom differences.
+- "no_change": Same physical condition with NO visible defects, marks, cracks, burns, or gouges. Ignore shadows, warm/cool lighting shifts, brightness differences, or slight camera angle/zoom differences.
 - "new": Permanent physical damage clearly visible in MOVE-OUT and clearly ABSENT in MOVE-IN (e.g. wall gouge, chipped paint exposing plaster/wood, cracked/chipped tile, burn/scorch mark, broken fixture).
-- "already_there": A physical mark/crack/burn/gouge that is visible in BOTH MOVE-IN and MOVE-OUT (even if lighting or camera angle changed). NEVER label pre-existing defects as "new".
+- "already_there": A physical mark/crack/burn/gouge/hole/dent that is visible in BOTH MOVE-IN and MOVE-OUT (even if lighting or camera angle changed). Always log visible pre-existing defects as "already_there" (NOT "no_change") so the renter has documented proof it was pre-existing, and NEVER label them "new".
 - "cleaning": Removable surface dirt, grease splatter, limescale/soap scum, muddy footprints, coffee/liquid spill, or dust buildup present at MOVE-OUT that was absent at MOVE-IN — NOT permanent structural damage.
 - "cant_tell": Footage is too blurry, dark, glared, obscured, or shows different/non-overlapping parts of the room so you cannot reliably compare.
 
@@ -194,8 +194,10 @@ export async function compareMatchedPairs(
     { role: "user", content },
   ];
 
-  const response = await client.chatCompletion(messages, { temperature: 0.0, maxTokens: 1400 });
-  const parsed = extractJsonObject<RawCompareResponse>(response.content);
+  const { parsed, apiCalls } = await client.chatCompletionJson<RawCompareResponse>(messages, {
+    temperature: 0.0,
+    maxTokens: 4096,
+  });
 
   const pairMap = new Map(selected.map((p) => [p.pairId, p]));
   const fallbackPair = selected[0];
@@ -233,5 +235,5 @@ export async function compareMatchedPairs(
     });
   }
 
-  return { overallLabel, candidates, apiCalls: 1, usedNativeVideo };
+  return { overallLabel, candidates, apiCalls, usedNativeVideo };
 }

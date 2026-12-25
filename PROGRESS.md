@@ -1,6 +1,6 @@
 # PROGRESS — DepositProof
 
-*Updated: 24 Dec 2026*
+*Updated: 25 Dec 2026*
 
 ## Done
 - **Verified external facts (`docs/research-notes.md`):**
@@ -16,7 +16,10 @@
 ## Proven (Real Executed Evidence)
 - `npm run test:unit`: **11/11 tests pass** (manifest & held-out SHA-256 lock, scorer math, JSON extractor, missing-key guard, Stage 0–2 privacy + local gates, case-insensitive model ID resolution, long-walkthrough frame scaling & chronological pair selection, inline scrubbed frames + SHA-256 custody + XSS-safe HTML/JSON export, native `video_url` payload builder + size fallback, and real 1080p rotated `.MOV` + audio + GPS phone normalization).
 - `npm run compare` (`scripts/compare-cli.ts`): End-to-end CLI room comparison + printable HTML/PDF & JSON evidence pack exporter verified offline (`--offline` mode).
-- **Live Nebius `/v1/models` verified (24 Dec 2026):** `npm run nebius:smoke` authenticated successfully against `https://api.tokenfactory.nebius.com/v1/` (17 models returned) and confirmed **exact match** for `nvidia/Nemotron-3.5-Super-VL` (plus `nvidia/Nemotron-3_5-Lightning`). Completion call returned `402 credit_balance_exhausted` (awaiting Builder Program promo credits or small Billing top-up).
+- **Live Nebius Benchmark (`nvidia/Nemotron-3.5-Super-VL`, 25 Dec 2026 — see `docs/benchmark-results.md`):**
+  - **Locked Blind `heldout` (n=20, ALL GATES PASSED):** **0.0% False New-Damage Rate** (vs 18.8% plain baseline, **-18.8 pp**), **85.0% 5-way accuracy** (vs 70.0%, **+15.0 pp**), **100.0% cleaning recall** (vs 75.0%), **100.0% `cant_tell` abstention** (vs 33.3%), **75.0% new damage recall**, **0.0% pre-existing called new**, **100.0% privacy scrub/cleanup**.
+  - **`dev` (n=20, ALL GATES PASSED):** **0.0% False New-Damage Rate** (vs 18.8% baseline), **90.0% 5-way accuracy** (vs 55.0%, **+35.0 pp**), **100.0% cleaning recall** (vs 25.0%), **100.0% `cant_tell` abstention** (vs 33.3%).
+  - **Nebius Token Factory operational findings captured:** `nvidia/Nemotron-3.5-Super-VL` uses internal `reasoning_tokens` (solved via `max_tokens >= 2048–4096` + `response_format: { type: "json_object" }`), and native `video_url` enforces max 1 video per prompt (`BadRequestError: At most 1 video(s) may be provided in one prompt`).
 - `npm run eval:offline` (`20 dev` real synthetic MP4 pairs; `heldout` untouched):
   - **Local quality & matching gate accuracy:** **20/20 (100.0%)** — sharp/lighting/angle pairs scored `0.499–0.982` (`pass`), blurry clip scored sharpness `3.3` (`blur -> cant_tell`), dark clip scored luma `19.1` (`exposure -> cant_tell`), unmatched room scored `0.315` (`unmatched -> cant_tell`).
   - **Privacy scrub & temp cleanup:** **20/20 (100.0%)** — injected GPS/device tags stripped `6 -> 0` on both GPS-tagged dev clips; audio stripped; temp directories deleted.
@@ -25,17 +28,17 @@
 - Initial glare threshold (`Y > 240`, >45%) false-triggered on bright white kitchen tiles (`dev_09`). Fixed to true highlight saturation (`Y >= 252`, >65%); `dev_09` now passes cleanly.
 - Initial global luma/edge matcher scored `0.854` on unmatched rooms (`dev_20`) because both rooms shared a bright-top/dark-bottom horizon. Upgraded to 8x5 directional cell-wise gradient alignment; `dev_20` dropped to `0.315` while hardest true angle+shadow match (`dev_06`) held at `0.499`.
 
-## Unproven (Blocked on Nebius Credit Balance)
-- Real Stage 3 + Stage 4 accuracy, False New-Damage Rate, cleaning vs damage separation, and improvement over the single plain-prompt baseline on `dev` and blind `heldout` (key authenticates and `nvidia/Nemotron-3.5-Super-VL` is live, awaiting Builder credits or small Billing top-up to clear `402 credit_balance_exhausted`).
-- Transfer from synthetic scenes to real handheld UK rental room footage (scheduled Feb 2027).
+## Unproven (Next Milestones)
+- Transfer from synthetic scenes (`synthetic: true`) to real handheld UK rental room phone footage (private local testing next).
+- Live deployed web app UX (Next.js + TypeScript + Tailwind) + <3 min YouTube demo video.
 
 ## Skeptical Judge Scores (1–10)
-- **Technological Implementation:** `5/10` — Real local CV/privacy gates + two-pass disprove architecture coded and locally tested, but 0 live Nebius API runs and no UI yet.
-- **Quality of the Idea:** `7/10` — Clear, proven market gap across all 8 competitors (renter-first + cleaning + calibrated `can't tell` + open false-positive metrics).
-- **Potential Impact:** `6/10` — Real UK deposit pain point and strong privacy guarantees; needs real-room validation and direct TDS PDF check.
-- **Presentation & Documentation:** `6/10` *(lifted from 4/10 by adding MIT `LICENSE`, `README.md`, and architecture diagram)* — Still missing live benchmark numbers, working UI screenshots, and <3 min YouTube video.
+- **Technological Implementation:** `7.5/10` *(up from 5/10)* — Real live Nebius Token Factory + Nemotron 3.5 Super VL benchmark beats plain baseline by -18.8 pp FNDR and +15–35 pp accuracy across 40 synthetic cases, with real phone normalization, SHA-256 custody, and structured JSON hardening. Needs live web UI + real handheld footage test to hit `9/10`.
+- **Quality of the Idea:** `8/10` — Clear market gap + real executed proof preventing 3/16 false new-damage accusations on blind held-out footage.
+- **Potential Impact:** `7/10` — Global renter applicability with UK TDS/DPS custody proof; needs real-room validation + 5–10 renter beta testers + direct TDS PDF verification.
+- **Presentation & Documentation:** `7/10` — Published blind benchmark + confusion matrices + architecture + MIT license; still needs deployed live web app, screenshots, and <3 min YouTube demo.
 
-## Next (Immediate Once `NEBIUS_API_KEY` Lands in `.env`)
-1. Run `npm run nebius:smoke` to confirm exact live `nvidia/Nemotron-3.5-Super-VL` (or lowercase slug) endpoint availability and completion sanity.
-2. Run `npm run eval:live` (`dev` split: pipeline vs plain prompt baseline; optionally `npm run eval:dev:quick` first for a 3-case check); tune prompts at most twice on `dev` only if needed.
-3. Run `npm run eval:heldout` once on the locked 20-case blind set and check against locked `PLAN.md` pass marks before starting Step 5 (Next.js UI).
+## Next (Step 5 Unlocked — Locked Held-Out Pass Marks Cleared!)
+1. Build the **Next.js + TypeScript + Tailwind web app** (upload two clips or load 1-click sample case -> live privacy scrub & stage progress -> side-by-side findings with timestamps & skeptic audit -> renter confirm/edit/dismiss -> 1-click HTML/PDF & JSON evidence pack export).
+2. Test on private real handheld phone clips (never committed to git) and publish honest Real + Synthetic error table.
+3. Deploy live for judges, record <3 min YouTube demo with audio explaining Nebius + NVIDIA Nemotron 3.5 Super VL, and submit by 8 Mar 2027.

@@ -74,6 +74,8 @@ async function main() {
 
   const limitIdx = process.argv.indexOf("--limit");
   const limit = limitIdx >= 0 ? Number(process.argv[limitIdx + 1]) : undefined;
+  const concIdx = process.argv.indexOf("--concurrency");
+  const concurrency = Math.max(1, Math.min(8, concIdx >= 0 ? Number(process.argv[concIdx + 1]) || 4 : 4));
   const includeNativeVideo = process.argv.includes("--native-video");
 
   const manifest = JSON.parse(
@@ -85,28 +87,40 @@ async function main() {
   const outDir = path.join(ROOT, "eval/results");
   fs.mkdirSync(outDir, { recursive: true });
 
-  const pipelinePreds: PredictionRecord[] = [];
-  const baselinePreds: PredictionRecord[] = [];
+  const pipelinePreds: PredictionRecord[] = new Array(cases.length);
+  const baselinePreds: PredictionRecord[] = new Array(cases.length);
   const rawReports: Record<string, { pipeline: ComparisonReport; baseline: ComparisonReport }> = {};
 
-  console.log(`Starting LIVE evaluation on ${cases.length} ${split} cases using ${client.modelId}...`);
+  console.log(
+    `Starting LIVE evaluation on ${cases.length} ${split} cases (concurrency=${concurrency}, nativeVideo=${includeNativeVideo}) using ${client.modelId}...`,
+  );
 
-  for (const tc of cases) {
-    const inPath = path.join(ROOT, tc.moveInVideo);
-    const outPath = path.join(ROOT, tc.moveOutVideo);
-    process.stdout.write(`  ${tc.id} (expected=${tc.expectedLabel}) ... `);
+  let nextIdx = 0;
+  let completed = 0;
+  async function worker() {
+    while (true) {
+      const idx = nextIdx++;
+      if (idx >= cases.length) return;
+      const tc = cases[idx];
+      const inPath = path.join(ROOT, tc.moveInVideo);
+      const outPath = path.join(ROOT, tc.moveOutVideo);
 
-    const [pipeReport, baseReport] = await Promise.all([
-      runDepositProofPipeline(inPath, outPath, { nebiusClient: client, includeNativeVideo }),
-      runPlainPromptBaseline(inPath, outPath, client),
-    ]);
+      const [pipeReport, baseReport] = await Promise.all([
+        runDepositProofPipeline(inPath, outPath, { nebiusClient: client, includeNativeVideo }),
+        runPlainPromptBaseline(inPath, outPath, client),
+      ]);
 
-    pipelinePreds.push(toPredictionRecord(tc.id, pipeReport));
-    baselinePreds.push(toPredictionRecord(tc.id, baseReport));
-    rawReports[tc.id] = { pipeline: pipeReport, baseline: baseReport };
-
-    console.log(`pipeline=${pipeReport.overallLabel} | baseline=${baseReport.overallLabel}`);
+      pipelinePreds[idx] = toPredictionRecord(tc.id, pipeReport);
+      baselinePreds[idx] = toPredictionRecord(tc.id, baseReport);
+      rawReports[tc.id] = { pipeline: pipeReport, baseline: baseReport };
+      completed++;
+      console.log(
+        `  [${completed}/${cases.length}] ${tc.id} (expected=${tc.expectedLabel}) -> pipeline=${pipeReport.overallLabel} | baseline=${baseReport.overallLabel}`,
+      );
+    }
   }
+
+  await Promise.all(Array.from({ length: Math.min(concurrency, cases.length) }, () => worker()));
 
   const timestamp = new Date().toISOString();
   const pipelineFile: PredictionFile = {

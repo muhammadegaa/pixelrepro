@@ -108,8 +108,10 @@ export async function verifySingleFinding(
     { role: "user", content },
   ];
 
-  const response = await client.chatCompletion(messages, { temperature: 0.0, maxTokens: 900 });
-  const parsed = extractJsonObject<RawVerifyResponse>(response.content);
+  const { parsed } = await client.chatCompletionJson<RawVerifyResponse>(messages, {
+    temperature: 0.0,
+    maxTokens: 3072,
+  });
 
   const hypotheses = {
     alreadyPresentAtMoveIn: Boolean(parsed.hypothesesChecked?.alreadyPresentAtMoveIn),

@@ -32,9 +32,15 @@ async function main() {
     if (runSmoke) {
       const smoke = await client.chatCompletion(
         [{ role: "user", content: 'Reply with strict JSON only: {"ok": true}' }],
-        { temperature: 0, maxTokens: 64 },
+        { temperature: 0, maxTokens: 1024 },
       );
-      console.log(`Smoke completion OK (${smoke.model}): ${smoke.content.trim().slice(0, 120)}`);
+      console.log(
+        `Smoke completion OK (${smoke.model}, finish=${smoke.finishReason}, tokens=${JSON.stringify(smoke.usage)}):`,
+      );
+      console.log(`  content: ${smoke.content.trim().slice(0, 200)}`);
+      if (smoke.reasoningContent) {
+        console.log(`  reasoning_len: ${smoke.reasoningContent.length} chars`);
+      }
     }
 
     process.exit(0);

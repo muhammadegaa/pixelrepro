@@ -73,8 +73,10 @@ export async function runPlainPromptBaseline(
       },
     ];
 
-    const res = await client.chatCompletion(messages, { temperature: 0.0, maxTokens: 500 });
-    const parsed = extractJsonObject<{ overallLabel?: string; summary?: string }>(res.content);
+    const { parsed } = await client.chatCompletionJson<{ overallLabel?: string; summary?: string }>(
+      messages,
+      { temperature: 0.0, maxTokens: 2048 },
+    );
     const rawLabel = String(parsed.overallLabel ?? "cant_tell").trim().toLowerCase();
     const overallLabel: FindingLabel = (FINDING_LABELS as readonly string[]).includes(rawLabel)
       ? (rawLabel as FindingLabel)

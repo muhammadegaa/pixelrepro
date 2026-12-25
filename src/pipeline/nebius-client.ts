@@ -45,6 +45,8 @@ export interface ChatCompletionResponse {
   id: string;
   model: string;
   content: string;
+  reasoningContent?: string;
+  finishReason?: string;
   usage?: {
     prompt_tokens?: number;
     completion_tokens?: number;
@@ -188,18 +190,26 @@ export class NebiusClient {
       temperature?: number;
       maxTokens?: number;
       retries?: number;
+      enableThinking?: boolean;
+      jsonObject?: boolean;
     },
   ): Promise<ChatCompletionResponse> {
     const url = `${this.cfg.baseUrl}chat/completions`;
     const model = options?.model ?? this.resolvedModelId;
     const retries = options?.retries ?? 2;
 
-    const payload = {
+    const payload: Record<string, unknown> = {
       model,
       messages,
       temperature: options?.temperature ?? 0.0,
-      max_tokens: options?.maxTokens ?? 1600,
+      max_tokens: options?.maxTokens ?? 4096,
     };
+    if (options?.enableThinking !== undefined) {
+      payload.chat_template_kwargs = { enable_thinking: options.enableThinking };
+    }
+    if (options?.jsonObject) {
+      payload.response_format = { type: "json_object" };
+    }
 
     let lastErr: unknown = null;
     for (let attempt = 0; attempt <= retries; attempt++) {
@@ -216,6 +226,11 @@ export class NebiusClient {
 
         if (!res.ok) {
           const text = await res.text();
+          // If an endpoint rejects response_format, gracefully drop it and retry immediately
+          if (res.status === 400 && payload.response_format && /response_format/i.test(text)) {
+            delete payload.response_format;
+            continue;
+          }
           if ((res.status === 429 || res.status >= 500) && attempt < retries) {
             await new Promise((r) => setTimeout(r, 1200 * (attempt + 1)));
             continue;
@@ -226,22 +241,39 @@ export class NebiusClient {
         const data = (await res.json()) as {
           id?: string;
           model?: string;
-          choices?: Array<{ message?: { content?: string | Array<{ type?: string; text?: string }> } }>;
+          choices?: Array<{
+            finish_reason?: string;
+            message?: {
+              content?: string | Array<{ type?: string; text?: string }> | null;
+              reasoning_content?: string | null;
+              reasoning?: string | null;
+            };
+          }>;
           usage?: ChatCompletionResponse["usage"];
         };
 
-        const rawContent = data.choices?.[0]?.message?.content;
+        const choice = data.choices?.[0];
+        const rawContent = choice?.message?.content;
         const content =
           typeof rawContent === "string"
             ? rawContent
             : Array.isArray(rawContent)
               ? rawContent.map((p) => p.text ?? "").join("\n")
               : "";
+        const reasoningContent =
+          choice?.message?.reasoning_content ?? choice?.message?.reasoning ?? undefined;
+
+        if (!content.trim() && choice?.finish_reason === "length" && attempt < retries) {
+          payload.max_tokens = Math.min(8192, Number(payload.max_tokens) * 2);
+          continue;
+        }
 
         return {
           id: data.id ?? "unknown",
           model: data.model ?? model,
           content,
+          reasoningContent: reasoningContent ?? undefined,
+          finishReason: choice?.finish_reason,
           usage: data.usage,
         };
       } catch (err) {
@@ -253,5 +285,36 @@ export class NebiusClient {
       }
     }
     throw lastErr instanceof Error ? lastErr : new Error(String(lastErr));
+  }
+
+  async chatCompletionJson<T = Record<string, unknown>>(
+    messages: ChatMessage[],
+    options?: {
+      model?: string;
+      temperature?: number;
+      maxTokens?: number;
+      retries?: number;
+      enableThinking?: boolean;
+    },
+  ): Promise<{ parsed: T; response: ChatCompletionResponse; apiCalls: number }> {
+    let apiCalls = 0;
+    let lastError: unknown = null;
+    const maxAttempts = 2;
+
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      const response = await this.chatCompletion(messages, {
+        ...options,
+        jsonObject: true,
+        temperature: attempt === 0 ? (options?.temperature ?? 0.0) : 0.1,
+      });
+      apiCalls++;
+      try {
+        const parsed = extractJsonObject<T>(response.content);
+        return { parsed, response, apiCalls };
+      } catch (err) {
+        lastError = err;
+      }
+    }
+    throw lastError instanceof Error ? lastError : new Error(String(lastError));
   }
 }
