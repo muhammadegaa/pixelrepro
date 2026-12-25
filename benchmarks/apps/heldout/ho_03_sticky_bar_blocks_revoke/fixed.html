@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8" /><title>KeyVault — API Keys</title>
+<style>
+  body { font-family: -apple-system, sans-serif; background: #f8fafc; margin: 0; padding: 24px; color: #0f172a; }
+  .card { max-width: 720px; margin: 0 auto; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 22px; }
+  .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+  .add-btn { background: #2563eb; color: #fff; border: none; border-radius: 8px; padding: 9px 14px; font-weight: 600; cursor: pointer; }
+  .key-row { display: flex; justify-content: space-between; align-items: center; padding: 14px 12px; border: 1px solid #e2e8f0; border-radius: 8px; margin-bottom: 10px; }
+  .revoke-btn { background: #dc2626; color: #fff; border: none; border-radius: 6px; padding: 7px 12px; cursor: pointer; font-weight: 600; }
+  .sticky-upgrade { position: static; max-width: 720px; margin: 16px auto 0; padding: 14px 18px; border-radius: 10px; background: rgba(30,41,59,0.95); color: #fff; display: none; align-items: center; justify-content: center; font-size: 16px; font-weight: 600; z-index: 50; }
+  .sticky-upgrade.show { display: flex; }
+</style></head>
+<body>
+  <div class="card">
+    <div class="head"><h1>API Keys</h1><button id="create-key" class="add-btn" onclick="createKey()">+ Create Key</button></div>
+    <div id="key-list"></div>
+  </div>
+  <div id="upgrade-bar" class="sticky-upgrade">Free tier limit reached (4 keys). Upgrade to Pro for unlimited keys.</div>
+  <script>
+    let keys = [
+      { id: "key-1", label: "prod-web" },
+      { id: "key-2", label: "staging-ci" },
+      { id: "key-3", label: "analytics-worker" },
+    ];
+    let counter = 4;
+    function createKey() {
+      keys.push({ id: `key-${counter}`, label: `temp-key-${counter}` });
+      counter++;
+      render();
+    }
+    function revokeKey(id) {
+      keys = keys.filter((k) => k.id !== id);
+      render();
+    }
+    function render() {
+      document.getElementById("key-list").innerHTML = keys
+        .map((k) => `<div class="key-row" data-key="${k.id}"><span><strong>${k.label}</strong></span><button class="revoke-btn" id="revoke-${k.id}" onclick="revokeKey('${k.id}')">Revoke</button></div>`)
+        .join("");
+      document.getElementById("upgrade-bar").classList.toggle("show", keys.length >= 4);
+    }
+    render();
+  </script>
+</body></html>

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8" /><title>LedgerLite — Invoice Builder</title>
+<style>
+  body { font-family: -apple-system, sans-serif; background: #f3f4f6; margin: 0; padding: 28px; color: #111827; }
+  .card { max-width: 700px; margin: 0 auto; background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 22px; }
+  .item { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #f1f5f9; }
+  button { background: #2563eb; color: #fff; border: none; border-radius: 8px; padding: 7px 12px; cursor: pointer; font-weight: 600; }
+  button.remove { background: #ef4444; }
+  .toggle { margin: 16px 0; display: flex; align-items: center; gap: 8px; font-weight: 600; }
+  .row { display: flex; justify-content: space-between; margin: 7px 0; }
+  .total { font-size: 20px; font-weight: 700; border-top: 1px solid #e5e7eb; padding-top: 10px; }
+</style></head>
+<body>
+  <div class="card">
+    <h1>Invoice Builder</h1>
+    <div style="display:flex;gap:10px;margin-bottom:14px;">
+      <button id="add-design" onclick="addLine('UI Design', 250)">+ UI Design (£250)</button>
+      <button id="add-audit" onclick="addLine('Security Audit', 150)">+ Security Audit (£150)</button>
+    </div>
+    <div id="lines"><em>No line items</em></div>
+    <label class="toggle"><input id="vat-toggle" type="checkbox" onchange="toggleVat()" /> Apply UK VAT (20%)</label>
+    <div class="row"><span>Subtotal</span><span id="inv-subtotal">£0.00</span></div>
+    <div class="row"><span>VAT (20%)</span><span id="inv-vat">£0.00</span></div>
+    <div class="row total"><span>Invoice Total</span><span id="inv-total">£0.00</span></div>
+  </div>
+  <script>
+    let lines = [];
+    let vatEnabled = false;
+    let storedVat = 0;
+    function addLine(name, amount) { lines.push({ id: lines.length + 1, name, amount }); render(); }
+    function removeLine(idx) { lines.splice(idx, 1); render(); }
+    function toggleVat() {
+      vatEnabled = document.getElementById("vat-toggle").checked;
+      const sub = lines.reduce((s, l) => s + l.amount, 0);
+      storedVat = vatEnabled ? sub * 0.2 : 0;
+      render();
+    }
+    function render() {
+      const sub = lines.reduce((s, l) => s + l.amount, 0);
+      const vat = vatEnabled ? storedVat : 0;
+      document.getElementById("lines").innerHTML = lines.length === 0
+        ? "<em>No line items</em>"
+        : lines.map((l, idx) => `<div class="item"><span>${l.name} — £${l.amount.toFixed(2)}</span><button class="remove" data-testid="remove-${idx}" onclick="removeLine(${idx})">Remove</button></div>`).join("");
+      document.getElementById("inv-subtotal").textContent = `£${sub.toFixed(2)}`;
+      document.getElementById("inv-vat").textContent = `£${vat.toFixed(2)}`;
+      document.getElementById("inv-total").textContent = `£${(sub + vat).toFixed(2)}`;
+    }
+  </script>
+</body></html>

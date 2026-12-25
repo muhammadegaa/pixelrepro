@@ -1,341 +1,194 @@
 #!/usr/bin/env node
 /**
- * DepositProof Evaluation & Scoring Engine (eval/score.ts)
+ * PixelRepro Objective Benchmark Scorer (eval/score.ts)
  *
- * Scores predictions against tests/fixtures/manifest.json and enforces the locked pass marks in PLAN.md.
- * Supports single-run scoring and head-to-head comparison against a plain-prompt baseline.
- *
- * Usage:
- *   node eval/score.ts --predictions eval/results/pipeline-dev.json --split dev
- *   node eval/score.ts --predictions eval/results/pipeline-heldout.json --baseline eval/results/baseline-heldout.json --split heldout --markdown
+ * Scores real headless Chromium execution verdicts against locked pass marks in PLAN.md:
+ * - Real bugs: generated Playwright test MUST FAIL on broken AND PASS on fixed!
+ * - Auto-patch: proposed patch MUST cleanly apply and turn RED -> GREEN!
+ * - Controls (no_bug_observed / needs_credentials): MUST abstain accurately with zero false bug claims!
  */
 
 import fs from "node:fs";
 import path from "node:path";
+import type { ReproStatus } from "../src/types.ts";
 
-export const VALID_LABELS = ["no_change", "new", "already_there", "cleaning", "cant_tell"] as const;
-export type FindingLabel = (typeof VALID_LABELS)[number];
-
-export interface ManifestCase {
+export interface BenchmarkCase {
   id: string;
   split: "dev" | "heldout";
-  synthetic: boolean;
-  expectedLabel: FindingLabel;
-  subtype: string;
-  roomType: string;
-  moveInVideo: string;
-  moveOutVideo: string;
-  durationSeconds: number;
-  hasFakeGpsMetadata: boolean;
-  expectedLocalGate: "pass" | "blur" | "exposure" | "unmatched";
-  notes: string;
+  expectedStatus: ReproStatus;
+  category: string;
+  videoPath: string;
+  brokenSourcePath: string;
+  fixedSourcePath: string;
+  description: string;
 }
 
-export interface ManifestFile {
+export interface BenchmarkManifest {
   schemaVersion: string;
-  synthetic: boolean;
-  cases: ManifestCase[];
+  cases: BenchmarkCase[];
 }
 
-export interface PredictionRecord {
+export interface CaseEvalRecord {
   caseId: string;
-  predictedLabel: FindingLabel;
-  disclaimerPresent: boolean;
-  privacyAudit?: {
-    metadataStripped: boolean;
-    uploadsDeleted: boolean;
-    locationTagsAfter: number;
-  };
-  moveInTimestampSec?: number | null;
-  moveOutTimestampSec?: number | null;
-  rationale?: string;
+  expectedStatus: ReproStatus;
+  predictedStatus: ReproStatus;
+  brokenExitCode: number | null;
+  fixedExitCode: number | null;
+  verifiedReproduction: boolean; // For real bugs: broken FAIL (rc!=0) AND fixed PASS (rc==0)
+  autoPatchRedToGreen: boolean;  // Proposed patch applied cleanly & turned broken -> PASS (rc==0)
+  selfHealAttempts: number;
+  selfHealSavedCase: boolean;
+  apiCalls: number;
+  totalTokens: number;
+  latencyMs: number;
+  errorSnippet?: string;
 }
 
-export interface PredictionFile {
-  runType: "pipeline" | "baseline" | "unit_test_fixture";
-  modelId: string;
+export interface EvalResultFile {
+  runType: "pixelrepro_agent" | "single_shot_baseline" | "unit_test_fixture";
   split: "dev" | "heldout" | "all";
+  models: { vlModel: string; fastModel?: string };
   generatedAt: string;
-  predictions: PredictionRecord[];
+  records: CaseEvalRecord[];
 }
 
-export interface MetricSummary {
+export interface ScoreSummary {
   split: string;
   totalCases: number;
-  evaluatedCases: number;
-  missingCases: string[];
-  schemaErrors: string[];
-  overallAccuracy: number;
-  falseNewDamageRate: number;
-  falseNewDamageCount: number;
-  nonNewTotal: number;
-  falseNewDamageBySubtype: Record<string, { fp: number; total: number }>;
-  preexistingCalledNewRate: number;
-  preexistingCalledNewCount: number;
-  preexistingTotal: number;
-  newDamageRecall: number;
-  newDamageCorrect: number;
-  newDamageTotal: number;
-  cleaningRecall: number;
-  cleaningCorrect: number;
-  cleaningTotal: number;
-  cleaningCalledNewCount: number;
-  abstentionRecall: number;
-  abstentionCorrect: number;
-  abstentionTotal: number;
-  privacyPassRate: number;
-  disclaimerPassRate: number;
-  confusionMatrix: Record<FindingLabel, Record<FindingLabel, number>>;
-  gates: {
-    name: string;
-    value: number;
-    threshold: string;
-    passed: boolean;
-  }[];
+  realBugTotal: number;
+  verifiedReproCount: number;
+  verifiedReproRate: number;
+  autoPatchCount: number;
+  autoPatchRate: number;
+  controlTotal: number;
+  controlCorrectCount: number;
+  controlAccuracy: number;
+  overallStatusAccuracy: number;
+  selfHealSaves: number;
+  avgLatencySec: number;
+  totalTokens: number;
+  gates: { name: string; value: number; threshold: string; passed: boolean }[];
   allGatesPassed: boolean;
 }
 
 export const LOCKED_THRESHOLDS = {
-  maxFalseNewDamageRate: 0.10,
-  maxPreexistingCalledNewRate: 0.10,
-  minOverallAccuracy: 0.80,
-  minNewDamageRecall: 0.75,
-  minCleaningRecall: 0.75,
-  minAbstentionRecall: 0.85,
-  minPrivacyPassRate: 1.0,
-  minBaselineFndrImprovement: 0.10,
-  lowAbsoluteFndrExemption: 0.0625, // <= 1/16 on heldout
+  minVerifiedReproRate: 0.75,
+  minAutoPatchRate: 0.75,
+  minControlAccuracy: 1.0,
+  minBaselineLift: 0.15,
 } as const;
 
-function initConfusion(): Record<FindingLabel, Record<FindingLabel, number>> {
-  const mat = {} as Record<FindingLabel, Record<FindingLabel, number>>;
-  for (const exp of VALID_LABELS) {
-    mat[exp] = {
-      no_change: 0,
-      new: 0,
-      already_there: 0,
-      cleaning: 0,
-      cant_tell: 0,
-    };
-  }
-  return mat;
+function safeDiv(n: number, d: number): number {
+  return d === 0 ? 0 : n / d;
 }
 
-function safeDiv(num: number, den: number): number {
-  return den === 0 ? 0 : num / den;
-}
+export function scoreEvalResults(
+  manifest: BenchmarkManifest,
+  resultFile: EvalResultFile,
+  split: "dev" | "heldout" | "all",
+  baselineSummary?: ScoreSummary,
+): ScoreSummary {
+  const cases = manifest.cases.filter((c) => split === "all" || c.split === split);
+  const recMap = new Map(resultFile.records.map((r) => [r.caseId, r]));
 
-export function scorePredictions(
-  manifest: ManifestFile,
-  predFile: PredictionFile,
-  splitFilter: "dev" | "heldout" | "all",
-  baselineSummary?: MetricSummary,
-): MetricSummary {
-  const targetCases = manifest.cases.filter((c) => splitFilter === "all" || c.split === splitFilter);
-  const predMap = new Map<string, PredictionRecord>();
-  const schemaErrors: string[] = [];
+  let realBugTotal = 0;
+  let verifiedReproCount = 0;
+  let autoPatchCount = 0;
+  let controlTotal = 0;
+  let controlCorrectCount = 0;
+  let statusCorrect = 0;
+  let selfHealSaves = 0;
+  let totalLatencyMs = 0;
+  let totalTokens = 0;
+  let missingCount = 0;
 
-  for (const p of predFile.predictions) {
-    if (!VALID_LABELS.includes(p.predictedLabel)) {
-      schemaErrors.push(`${p.caseId}: invalid label "${String(p.predictedLabel)}"`);
+  for (const tc of cases) {
+    const rec = recMap.get(tc.id);
+    if (!rec) {
+      missingCount++;
       continue;
     }
-    if (predMap.has(p.caseId)) {
-      schemaErrors.push(`${p.caseId}: duplicate prediction`);
-    }
-    predMap.set(p.caseId, p);
-  }
+    totalLatencyMs += rec.latencyMs;
+    totalTokens += rec.totalTokens;
+    if (rec.selfHealSavedCase) selfHealSaves++;
+    if (rec.predictedStatus === tc.expectedStatus) statusCorrect++;
 
-  const confusion = initConfusion();
-  const missingCases: string[] = [];
-  const falseNewDamageBySubtype: Record<string, { fp: number; total: number }> = {};
-
-  let correct = 0;
-  let evaluated = 0;
-  let nonNewTotal = 0;
-  let falseNewDamageCount = 0;
-  let preexistingTotal = 0;
-  let preexistingCalledNewCount = 0;
-  let newDamageTotal = 0;
-  let newDamageCorrect = 0;
-  let cleaningTotal = 0;
-  let cleaningCorrect = 0;
-  let cleaningCalledNewCount = 0;
-  let abstentionTotal = 0;
-  let abstentionCorrect = 0;
-  let privacyPassed = 0;
-  let disclaimerPassed = 0;
-
-  for (const tc of targetCases) {
-    const pred = predMap.get(tc.id);
-    if (!pred) {
-      missingCases.push(tc.id);
-      continue;
-    }
-    evaluated++;
-
-    if (pred.disclaimerPresent) disclaimerPassed++;
-    if (
-      pred.privacyAudit &&
-      pred.privacyAudit.metadataStripped &&
-      pred.privacyAudit.uploadsDeleted &&
-      pred.privacyAudit.locationTagsAfter === 0
-    ) {
-      privacyPassed++;
-    }
-
-    if (
-      pred.moveInTimestampSec != null &&
-      (pred.moveInTimestampSec < 0 || pred.moveInTimestampSec > tc.durationSeconds + 0.5)
-    ) {
-      schemaErrors.push(`${tc.id}: moveInTimestampSec out of bounds (${pred.moveInTimestampSec})`);
-    }
-    if (
-      pred.moveOutTimestampSec != null &&
-      (pred.moveOutTimestampSec < 0 || pred.moveOutTimestampSec > tc.durationSeconds + 0.5)
-    ) {
-      schemaErrors.push(`${tc.id}: moveOutTimestampSec out of bounds (${pred.moveOutTimestampSec})`);
-    }
-
-    confusion[tc.expectedLabel][pred.predictedLabel]++;
-    if (pred.predictedLabel === tc.expectedLabel) correct++;
-
-    if (tc.expectedLabel !== "new") {
-      nonNewTotal++;
-      if (!falseNewDamageBySubtype[tc.subtype]) {
-        falseNewDamageBySubtype[tc.subtype] = { fp: 0, total: 0 };
+    if (tc.expectedStatus === "bug_reproducible") {
+      realBugTotal++;
+      if (rec.predictedStatus === "bug_reproducible" && rec.verifiedReproduction) {
+        verifiedReproCount++;
       }
-      falseNewDamageBySubtype[tc.subtype].total++;
-      if (pred.predictedLabel === "new") {
-        falseNewDamageCount++;
-        falseNewDamageBySubtype[tc.subtype].fp++;
+      if (rec.predictedStatus === "bug_reproducible" && rec.verifiedReproduction && rec.autoPatchRedToGreen) {
+        autoPatchCount++;
       }
-    }
-
-    if (tc.expectedLabel === "already_there") {
-      preexistingTotal++;
-      if (pred.predictedLabel === "new") preexistingCalledNewCount++;
-    }
-
-    if (tc.expectedLabel === "new") {
-      newDamageTotal++;
-      if (pred.predictedLabel === "new") newDamageCorrect++;
-    }
-
-    if (tc.expectedLabel === "cleaning") {
-      cleaningTotal++;
-      if (pred.predictedLabel === "cleaning") cleaningCorrect++;
-      if (pred.predictedLabel === "new") cleaningCalledNewCount++;
-    }
-
-    if (tc.expectedLabel === "cant_tell") {
-      abstentionTotal++;
-      if (pred.predictedLabel === "cant_tell") abstentionCorrect++;
+    } else {
+      controlTotal++;
+      if (rec.predictedStatus === tc.expectedStatus) {
+        controlCorrectCount++;
+      }
     }
   }
 
-  const overallAccuracy = safeDiv(correct, targetCases.length);
-  const falseNewDamageRate = safeDiv(falseNewDamageCount, nonNewTotal);
-  const preexistingCalledNewRate = safeDiv(preexistingCalledNewCount, preexistingTotal);
-  const newDamageRecall = safeDiv(newDamageCorrect, newDamageTotal);
-  const cleaningRecall = safeDiv(cleaningCorrect, cleaningTotal);
-  const abstentionRecall = safeDiv(abstentionCorrect, abstentionTotal);
-  const privacyPassRate = safeDiv(privacyPassed, targetCases.length);
-  const disclaimerPassRate = safeDiv(disclaimerPassed, targetCases.length);
+  const verifiedReproRate = safeDiv(verifiedReproCount, realBugTotal);
+  const autoPatchRate = safeDiv(autoPatchCount, realBugTotal);
+  const controlAccuracy = safeDiv(controlCorrectCount, controlTotal);
+  const overallStatusAccuracy = safeDiv(statusCorrect, cases.length);
 
-  const gates: MetricSummary["gates"] = [
+  const gates: ScoreSummary["gates"] = [
     {
-      name: "Completeness (0 missing cases, 0 schema errors)",
-      value: missingCases.length + schemaErrors.length === 0 ? 1 : 0,
-      threshold: "0 errors",
-      passed: missingCases.length === 0 && schemaErrors.length === 0,
+      name: "Completeness (0 missing cases)",
+      value: missingCount === 0 ? 1 : 0,
+      threshold: "0 missing",
+      passed: missingCount === 0,
     },
     {
-      name: "False New-Damage Rate",
-      value: falseNewDamageRate,
-      threshold: `<= ${(LOCKED_THRESHOLDS.maxFalseNewDamageRate * 100).toFixed(0)}%`,
-      passed: falseNewDamageRate <= LOCKED_THRESHOLDS.maxFalseNewDamageRate,
+      name: "Verified Bug Reproduction (RED broken -> GREEN fixed)",
+      value: verifiedReproRate,
+      threshold: `>= ${(LOCKED_THRESHOLDS.minVerifiedReproRate * 100).toFixed(0)}%`,
+      passed: verifiedReproRate >= LOCKED_THRESHOLDS.minVerifiedReproRate,
     },
     {
-      name: "Pre-existing Called New Rate",
-      value: preexistingCalledNewRate,
-      threshold: `<= ${(LOCKED_THRESHOLDS.maxPreexistingCalledNewRate * 100).toFixed(0)}%`,
-      passed: preexistingCalledNewRate <= LOCKED_THRESHOLDS.maxPreexistingCalledNewRate,
+      name: "Auto-Patch Verification (RED -> GREEN)",
+      value: autoPatchRate,
+      threshold: `>= ${(LOCKED_THRESHOLDS.minAutoPatchRate * 100).toFixed(0)}%`,
+      passed: autoPatchRate >= LOCKED_THRESHOLDS.minAutoPatchRate,
     },
     {
-      name: "5-Way Overall Accuracy",
-      value: overallAccuracy,
-      threshold: `>= ${(LOCKED_THRESHOLDS.minOverallAccuracy * 100).toFixed(0)}%`,
-      passed: overallAccuracy >= LOCKED_THRESHOLDS.minOverallAccuracy,
-    },
-    {
-      name: "New Damage Recall",
-      value: newDamageRecall,
-      threshold: `>= ${(LOCKED_THRESHOLDS.minNewDamageRecall * 100).toFixed(0)}%`,
-      passed: newDamageRecall >= LOCKED_THRESHOLDS.minNewDamageRecall,
-    },
-    {
-      name: "Cleaning Recall",
-      value: cleaningRecall,
-      threshold: `>= ${(LOCKED_THRESHOLDS.minCleaningRecall * 100).toFixed(0)}%`,
-      passed: cleaningRecall >= LOCKED_THRESHOLDS.minCleaningRecall,
-    },
-    {
-      name: "Abstention Recall (cant_tell)",
-      value: abstentionRecall,
-      threshold: `>= ${(LOCKED_THRESHOLDS.minAbstentionRecall * 100).toFixed(0)}%`,
-      passed: abstentionRecall >= LOCKED_THRESHOLDS.minAbstentionRecall,
-    },
-    {
-      name: "Privacy Metadata Scrub & Cleanup",
-      value: privacyPassRate,
+      name: "Control Abstention (no_bug & needs_credentials)",
+      value: controlAccuracy,
       threshold: "= 100%",
-      passed: privacyPassRate >= LOCKED_THRESHOLDS.minPrivacyPassRate,
+      passed: controlAccuracy >= LOCKED_THRESHOLDS.minControlAccuracy,
     },
   ];
 
   if (baselineSummary) {
-    const fndrImprovement = baselineSummary.falseNewDamageRate - falseNewDamageRate;
-    const beatsFndr =
-      fndrImprovement >= LOCKED_THRESHOLDS.minBaselineFndrImprovement ||
-      (falseNewDamageRate <= LOCKED_THRESHOLDS.lowAbsoluteFndrExemption &&
-        falseNewDamageRate <= baselineSummary.falseNewDamageRate);
-    const beatsOrMatchesAcc = overallAccuracy >= baselineSummary.overallAccuracy;
+    const lift = verifiedReproRate - baselineSummary.verifiedReproRate;
+    const beatsOrPerfect =
+      lift >= LOCKED_THRESHOLDS.minBaselineLift ||
+      (verifiedReproRate === 1.0 && verifiedReproRate >= baselineSummary.verifiedReproRate && controlAccuracy >= baselineSummary.controlAccuracy);
     gates.push({
-      name: "Beats Plain-Prompt Baseline",
-      value: fndrImprovement,
-      threshold: ">= 10pp lower FNDR (or <=6.25% abs) & >= Acc",
-      passed: beatsFndr && beatsOrMatchesAcc,
+      name: "Beats Single-Shot Baseline",
+      value: lift,
+      threshold: ">= +15pp repro lift (or 100% & >= baseline)",
+      passed: beatsOrPerfect,
     });
   }
 
   return {
-    split: splitFilter,
-    totalCases: targetCases.length,
-    evaluatedCases: evaluated,
-    missingCases,
-    schemaErrors,
-    overallAccuracy,
-    falseNewDamageRate,
-    falseNewDamageCount,
-    nonNewTotal,
-    falseNewDamageBySubtype,
-    preexistingCalledNewRate,
-    preexistingCalledNewCount,
-    preexistingTotal,
-    newDamageRecall,
-    newDamageCorrect,
-    newDamageTotal,
-    cleaningRecall,
-    cleaningCorrect,
-    cleaningTotal,
-    cleaningCalledNewCount,
-    abstentionRecall,
-    abstentionCorrect,
-    abstentionTotal,
-    privacyPassRate,
-    disclaimerPassRate,
-    confusionMatrix: confusion,
+    split,
+    totalCases: cases.length,
+    realBugTotal,
+    verifiedReproCount,
+    verifiedReproRate,
+    autoPatchCount,
+    autoPatchRate,
+    controlTotal,
+    controlCorrectCount,
+    controlAccuracy,
+    overallStatusAccuracy,
+    selfHealSaves,
+    avgLatencySec: Number((safeDiv(totalLatencyMs, Math.max(1, cases.length)) / 1000).toFixed(1)),
+    totalTokens,
     gates,
     allGatesPassed: gates.every((g) => g.passed),
   };
@@ -345,30 +198,23 @@ function pct(v: number): string {
   return `${(v * 100).toFixed(1)}%`;
 }
 
-export function formatMarkdownReport(
-  summary: MetricSummary,
-  baseline?: MetricSummary,
-): string {
+export function formatEvalMarkdown(summary: ScoreSummary, baseline?: ScoreSummary): string {
   const lines: string[] = [];
-  lines.push(`## Evaluation Results (${summary.split}, n=${summary.totalCases})`);
+  lines.push(`## PixelRepro Evaluation Results (${summary.split}, n=${summary.totalCases})`);
   lines.push("");
   if (baseline) {
-    lines.push("| Metric | Plain Prompt Baseline | DepositProof Pipeline | Delta | Pass Mark | Status |");
+    lines.push("| Metric | Single-Shot Baseline | PixelRepro Agent | Delta | Pass Mark | Status |");
     lines.push("| --- | ---: | ---: | ---: | --- | :---: |");
-    const rows: [string, number, number, string, boolean, boolean][] = [
-      ["False New-Damage Rate (lower is better)", baseline.falseNewDamageRate, summary.falseNewDamageRate, "<= 10.0%", summary.falseNewDamageRate <= 0.10, true],
-      ["Pre-existing Called New (lower is better)", baseline.preexistingCalledNewRate, summary.preexistingCalledNewRate, "<= 10.0%", summary.preexistingCalledNewRate <= 0.10, true],
-      ["5-Way Overall Accuracy", baseline.overallAccuracy, summary.overallAccuracy, ">= 80.0%", summary.overallAccuracy >= 0.80, false],
-      ["New Damage Recall", baseline.newDamageRecall, summary.newDamageRecall, ">= 75.0%", summary.newDamageRecall >= 0.75, false],
-      ["Cleaning Recall", baseline.cleaningRecall, summary.cleaningRecall, ">= 75.0%", summary.cleaningRecall >= 0.75, false],
-      ["Abstention Recall (cant_tell)", baseline.abstentionRecall, summary.abstentionRecall, ">= 85.0%", summary.abstentionRecall >= 0.85, false],
-      ["Privacy Scrub & Cleanup", baseline.privacyPassRate, summary.privacyPassRate, "= 100.0%", summary.privacyPassRate >= 1.0, false],
+    const rows: [string, number, number, string, boolean][] = [
+      ["Verified Bug Reproduction (RED->GREEN)", baseline.verifiedReproRate, summary.verifiedReproRate, ">= 75.0%", summary.verifiedReproRate >= 0.75],
+      ["Auto-Patch Verification (RED->GREEN)", baseline.autoPatchRate, summary.autoPatchRate, ">= 75.0%", summary.autoPatchRate >= 0.75],
+      ["Control Abstention (no_bug + login)", baseline.controlAccuracy, summary.controlAccuracy, "= 100.0%", summary.controlAccuracy >= 1.0],
+      ["Overall 3-Way Status Accuracy", baseline.overallStatusAccuracy, summary.overallStatusAccuracy, "diagnostic", true],
     ];
-    for (const [label, bVal, pVal, thresh, ok, lowerBetter] of rows) {
-      const diffPp = (pVal - bVal) * 100;
-      const sign = diffPp > 0 ? "+" : "";
-      const goodDelta = lowerBetter ? diffPp <= 0 : diffPp >= 0;
-      lines.push(`| ${label} | ${pct(bVal)} | ${pct(pVal)} | ${sign}${diffPp.toFixed(1)} pp${goodDelta ? "" : " (!)"} | ${thresh} | ${ok ? "PASS" : "FAIL"} |`);
+    for (const [label, bVal, pVal, thresh, ok] of rows) {
+      const diff = (pVal - bVal) * 100;
+      const sign = diff > 0 ? "+" : "";
+      lines.push(`| ${label} | ${pct(bVal)} | ${pct(pVal)} | ${sign}${diff.toFixed(1)} pp | ${thresh} | ${ok ? "PASS" : "FAIL"} |`);
     }
   } else {
     lines.push("| Gate | Score | Pass Mark | Status |");
@@ -377,65 +223,29 @@ export function formatMarkdownReport(
       lines.push(`| ${g.name} | ${pct(g.value)} | ${g.threshold} | ${g.passed ? "PASS" : "FAIL"} |`);
     }
   }
-
   lines.push("");
-  lines.push(`**Overall Gate Verdict:** ${summary.allGatesPassed ? "PASS" : "FAIL"}`);
-  lines.push("");
-  lines.push("### Confusion Matrix (rows = expected, cols = predicted)");
-  lines.push("| Expected \\ Predicted | no_change | new | already_there | cleaning | cant_tell |");
-  lines.push("| --- | ---: | ---: | ---: | ---: | ---: |");
-  for (const exp of VALID_LABELS) {
-    const r = summary.confusionMatrix[exp];
-    lines.push(`| ${exp} | ${r.no_change} | ${r.new} | ${r.already_there} | ${r.cleaning} | ${r.cant_tell} |`);
-  }
+  lines.push(`- **Self-Heal Saves:** ${summary.selfHealSaves} case(s) recovered from selector/test errors via live Chromium loop`);
+  lines.push(`- **Avg Latency / Total Tokens:** ${summary.avgLatencySec}s avg | ${summary.totalTokens} tokens`);
+  lines.push(`- **Overall Gate Verdict:** **${summary.allGatesPassed ? "PASS" : "FAIL"}**`);
   return lines.join("\n");
 }
 
-function parseCliArgs(argv: string[]): Record<string, string | boolean> {
-  const out: Record<string, string | boolean> = {};
-  for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i];
-    if (arg.startsWith("--")) {
-      const key = arg.slice(2);
-      const next = argv[i + 1];
-      if (!next || next.startsWith("--")) {
-        out[key] = true;
-      } else {
-        out[key] = next;
-        i++;
-      }
-    }
-  }
-  return out;
-}
-
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const args = parseCliArgs(process.argv.slice(2));
-  const predPath = args["predictions"];
-  if (typeof predPath !== "string") {
-    console.error("Usage: node eval/score.ts --predictions <file.json> [--baseline <file.json>] [--split dev|heldout|all] [--manifest tests/fixtures/manifest.json] [--markdown]");
+  const args = process.argv.slice(2);
+  const predIdx = args.indexOf("--results");
+  if (predIdx < 0) {
+    console.error("Usage: node eval/score.ts --results <file.json> [--baseline <file.json>] [--split dev|heldout]");
     process.exit(1);
   }
-  const manifestPath =
-    typeof args["manifest"] === "string"
-      ? args["manifest"]
-      : path.resolve(process.cwd(), "tests/fixtures/manifest.json");
-  const split = (typeof args["split"] === "string" ? args["split"] : "dev") as "dev" | "heldout" | "all";
-
-  const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8")) as ManifestFile;
-  const predFile = JSON.parse(fs.readFileSync(predPath, "utf8")) as PredictionFile;
-
-  let baselineSummary: MetricSummary | undefined;
-  if (typeof args["baseline"] === "string") {
-    const baseFile = JSON.parse(fs.readFileSync(args["baseline"], "utf8")) as PredictionFile;
-    baselineSummary = scorePredictions(manifest, baseFile, split);
-  }
-
-  const summary = scorePredictions(manifest, predFile, split, baselineSummary);
-  if (args["markdown"]) {
-    console.log(formatMarkdownReport(summary, baselineSummary));
-  } else {
-    console.log(JSON.stringify(summary, null, 2));
-  }
+  const splitIdx = args.indexOf("--split");
+  const split = (splitIdx >= 0 ? args[splitIdx + 1] : "dev") as "dev" | "heldout" | "all";
+  const manifest = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), "benchmarks/manifest.json"), "utf8")) as BenchmarkManifest;
+  const results = JSON.parse(fs.readFileSync(args[predIdx + 1], "utf8")) as EvalResultFile;
+  const baseIdx = args.indexOf("--baseline");
+  const baseSummary = baseIdx >= 0
+    ? scoreEvalResults(manifest, JSON.parse(fs.readFileSync(args[baseIdx + 1], "utf8")) as EvalResultFile, split)
+    : undefined;
+  const summary = scoreEvalResults(manifest, results, split, baseSummary);
+  console.log(formatEvalMarkdown(summary, baseSummary));
   process.exit(summary.allGatesPassed ? 0 : 2);
 }

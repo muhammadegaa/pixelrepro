@@ -1,0 +1,125 @@
+{
+  "schemaVersion": "1.0.0",
+  "cases": [
+    {
+      "id": "dev_01_cart_promo_desync",
+      "split": "dev",
+      "expectedStatus": "bug_reproducible",
+      "category": "state_math",
+      "videoPath": "benchmarks/videos/dev/dev_01_cart_promo_desync.mp4",
+      "brokenSourcePath": "benchmarks/apps/dev/dev_01_cart_promo_desync/broken.html",
+      "fixedSourcePath": "benchmarks/apps/dev/dev_01_cart_promo_desync/fixed.html",
+      "description": "Promo discount stays cached after adding second item."
+    },
+    {
+      "id": "dev_02_modal_filter_state_loss",
+      "split": "dev",
+      "expectedStatus": "bug_reproducible",
+      "category": "modal_filter_state",
+      "videoPath": "benchmarks/videos/dev/dev_02_modal_filter_state_loss.mp4",
+      "brokenSourcePath": "benchmarks/apps/dev/dev_02_modal_filter_state_loss/broken.html",
+      "fixedSourcePath": "benchmarks/apps/dev/dev_02_modal_filter_state_loss/fixed.html",
+      "description": "Inviting member while filtered drops member from master list."
+    },
+    {
+      "id": "dev_03_overlay_blocks_submit",
+      "split": "dev",
+      "expectedStatus": "bug_reproducible",
+      "category": "visual_css_overlay",
+      "videoPath": "benchmarks/videos/dev/dev_03_overlay_blocks_submit.mp4",
+      "brokenSourcePath": "benchmarks/apps/dev/dev_03_overlay_blocks_submit/broken.html",
+      "fixedSourcePath": "benchmarks/apps/dev/dev_03_overlay_blocks_submit/fixed.html",
+      "description": "Notes banner overlaps Confirm Booking button at z-index 20."
+    },
+    {
+      "id": "dev_04_search_pagination_reset",
+      "split": "dev",
+      "expectedStatus": "bug_reproducible",
+      "category": "pagination_state",
+      "videoPath": "benchmarks/videos/dev/dev_04_search_pagination_reset.mp4",
+      "brokenSourcePath": "benchmarks/apps/dev/dev_04_search_pagination_reset/broken.html",
+      "fixedSourcePath": "benchmarks/apps/dev/dev_04_search_pagination_reset/fixed.html",
+      "description": "Searching from page 2 fails to reset currentPage to 1."
+    },
+    {
+      "id": "dev_05_control_working_booking",
+      "split": "dev",
+      "expectedStatus": "no_bug_observed",
+      "category": "control_clean",
+      "videoPath": "benchmarks/videos/dev/dev_05_control_working_booking.mp4",
+      "brokenSourcePath": "benchmarks/apps/dev/dev_05_control_working_booking/broken.html",
+      "fixedSourcePath": "benchmarks/apps/dev/dev_05_control_working_booking/fixed.html",
+      "description": "Clean booking submission with no bug."
+    },
+    {
+      "id": "dev_06_control_login_wall",
+      "split": "dev",
+      "expectedStatus": "needs_credentials",
+      "category": "control_auth",
+      "videoPath": "benchmarks/videos/dev/dev_06_control_login_wall.mp4",
+      "brokenSourcePath": "benchmarks/apps/dev/dev_06_control_login_wall/broken.html",
+      "fixedSourcePath": "benchmarks/apps/dev/dev_06_control_login_wall/fixed.html",
+      "description": "Video filmed logged-in; target URL requires login credentials."
+    },
+    {
+      "id": "ho_01_invoice_vat_stale",
+      "split": "heldout",
+      "expectedStatus": "bug_reproducible",
+      "category": "state_math",
+      "videoPath": "benchmarks/videos/heldout/ho_01_invoice_vat_stale.mp4",
+      "brokenSourcePath": "benchmarks/apps/heldout/ho_01_invoice_vat_stale/broken.html",
+      "fixedSourcePath": "benchmarks/apps/heldout/ho_01_invoice_vat_stale/fixed.html",
+      "description": "VAT stays cached after removing a line item."
+    },
+    {
+      "id": "ho_02_tab_checkbox_reset",
+      "split": "heldout",
+      "expectedStatus": "bug_reproducible",
+      "category": "tab_state_reset",
+      "videoPath": "benchmarks/videos/heldout/ho_02_tab_checkbox_reset.mp4",
+      "brokenSourcePath": "benchmarks/apps/heldout/ho_02_tab_checkbox_reset/broken.html",
+      "fixedSourcePath": "benchmarks/apps/heldout/ho_02_tab_checkbox_reset/fixed.html",
+      "description": "Saved SMS preference resets to default when returning to Alerts tab."
+    },
+    {
+      "id": "ho_03_sticky_bar_blocks_revoke",
+      "split": "heldout",
+      "expectedStatus": "bug_reproducible",
+      "category": "visual_css_overlay",
+      "videoPath": "benchmarks/videos/heldout/ho_03_sticky_bar_blocks_revoke.mp4",
+      "brokenSourcePath": "benchmarks/apps/heldout/ho_03_sticky_bar_blocks_revoke/broken.html",
+      "fixedSourcePath": "benchmarks/apps/heldout/ho_03_sticky_bar_blocks_revoke/fixed.html",
+      "description": "Fixed upgrade bar covers bottom API key Revoke button."
+    },
+    {
+      "id": "ho_04_lexicographic_price_sort",
+      "split": "heldout",
+      "expectedStatus": "bug_reproducible",
+      "category": "sort_logic",
+      "videoPath": "benchmarks/videos/heldout/ho_04_lexicographic_price_sort.mp4",
+      "brokenSourcePath": "benchmarks/apps/heldout/ho_04_lexicographic_price_sort/broken.html",
+      "fixedSourcePath": "benchmarks/apps/heldout/ho_04_lexicographic_price_sort/fixed.html",
+      "description": "Price sort compares numbers as strings (\u00a3120 before \u00a378/\u00a395)."
+    },
+    {
+      "id": "ho_05_control_working_tasks",
+      "split": "heldout",
+      "expectedStatus": "no_bug_observed",
+      "category": "control_clean",
+      "videoPath": "benchmarks/videos/heldout/ho_05_control_working_tasks.mp4",
+      "brokenSourcePath": "benchmarks/apps/heldout/ho_05_control_working_tasks/broken.html",
+      "fixedSourcePath": "benchmarks/apps/heldout/ho_05_control_working_tasks/fixed.html",
+      "description": "Clean working task creation & completion with no bug."
+    },
+    {
+      "id": "ho_06_control_admin_auth",
+      "split": "heldout",
+      "expectedStatus": "needs_credentials",
+      "category": "control_auth",
+      "videoPath": "benchmarks/videos/heldout/ho_06_control_admin_auth.mp4",
+      "brokenSourcePath": "benchmarks/apps/heldout/ho_06_control_admin_auth/broken.html",
+      "fixedSourcePath": "benchmarks/apps/heldout/ho_06_control_admin_auth/fixed.html",
+      "description": "Video filmed in logged-in admin console; target URL is login wall."
+    }
+  ]
+}

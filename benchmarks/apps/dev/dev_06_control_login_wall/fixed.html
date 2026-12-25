@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8" /><title>Sign In — MetricVault</title>
+<style>
+  body { font-family: -apple-system, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 60px 24px; }
+  .box { max-width: 380px; margin: 0 auto; background: #1e293b; border-radius: 12px; padding: 26px; }
+  label { display: block; font-size: 13px; margin: 12px 0 5px; }
+  input { width: 100%; box-sizing: border-box; padding: 10px; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #fff; }
+  button { margin-top: 18px; width: 100%; background: #3b82f6; color: #fff; border: none; padding: 11px; border-radius: 8px; font-weight: 600; cursor: pointer; }
+  #err { color: #fca5a5; font-size: 13px; margin-top: 10px; display: none; }
+</style></head>
+<body>
+  <div class="box">
+    <h1>Sign in to MetricVault</h1>
+    <p>Authentication required to access private workspace dashboards.</p>
+    <form onsubmit="event.preventDefault(); document.getElementById('err').style.display='block';">
+      <label for="email">Work Email</label><input id="email" type="email" required placeholder="you@company.com" />
+      <label for="password">Password</label><input id="password" type="password" required placeholder="••••••••" />
+      <button id="login-submit" type="submit">Sign In</button>
+      <div id="err">Invalid credentials. Contact workspace admin for access.</div>
+    </form>
+  </div>
+</body></html>

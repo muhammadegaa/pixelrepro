@@ -1,59 +1,50 @@
-# DepositProof
+# PixelRepro
 
-Renter-first move-in vs move-out room video comparison powered by **NVIDIA Nemotron 3.5 Super VL** on **Nebius Token Factory**.
+Drop a **raw screen recording** of a web bug — get a **verified, runnable Playwright reproduction test**, exact **root cause**, and an **auto-verified RED → GREEN patch**. Zero browser extensions. Zero SDKs. Zero console logs required.
 
-> **Evidence, not legal advice.** DepositProof surfaces timestamped side-by-side visual findings (`new`, `already_there`, `cleaning`, or `cant_tell`) for a renter to review and export. It never issues legal verdicts or deduction valuations.
+Powered by **NVIDIA Nemotron 3.5 Super VL** (native `video_url` + GUI/code 1M-context reasoning) and **NVIDIA Nemotron 3.5 Lightning** (fast self-healing execution triage) on **Nebius Token Factory**.
 
-## Status (Core Pipeline Validated Live — Ready for Web UI)
-- **Proven live on Nebius Token Factory (`nvidia/Nemotron-3.5-Super-VL`):** Passed **every locked pass mark** on both `dev` (n=20) and locked blind `heldout` (n=20, SHA-256 locked, zero tuning) synthetic suites — **0.0% false new-damage rate** vs **18.8%** for a plain prompt to the same model.
-- **Proven locally:** Stage 0 privacy scrubbing + phone `.MOV`/4K/rotation normalization + SHA-256 chain-of-custody, Stage 1 blur/exposure gating, Stage 2 multi-scale lighting-invariant area matching, print-ready HTML/PDF + JSON evidence exporter ([export.ts](src/report/export.ts)), CLI runner (`npm run compare`), and **11/11 unit tests** passing.
-- **Next:** Build the Next.js + TypeScript + Tailwind web app (upload, 1-click sample case, side-by-side renter review, HTML/PDF + JSON export) and validate on private real handheld UK room videos.
+## Why PixelRepro
+Existing bug-reproduction tools (Jam.dev, Sentry Session Replay, TraceBug, Replay.io) only work if a browser extension or production SDK was installed *before* the bug occurred. PixelRepro works on plain `.mp4`/`.mov`/`.webm` recordings dropped by customers in support tickets, Slack threads, or GitHub issues.
 
 ## Architecture
 ```mermaid
 flowchart LR
-  A["Move-in & Move-out MP4s"] --> B["Stage 0: Privacy Scrub\n(strip GPS/metadata/audio)"]
-  B --> C["Stage 1: Frame Quality Gate\n(Laplacian sharpness & exposure)"]
-  C --> D["Stage 2: Area Matching\n(8x5 directional edge alignment)"]
-  D -->|"Blur / Dark / Unmatched"| E["Deterministic 'cant_tell'\n(blocks hallucinations)"]
-  D -->|"Clear & Matched Pairs"| F["Stage 3: Compare\nNebius Token Factory\nnvidia/Nemotron-3.5-Super-VL"]
-  F --> G["Stage 4: Adversarial Disprove\n2nd Nemotron 3.5 Super VL pass\n(5 falsification checks)"]
-  G --> H["Structured Evidence Report\n& Renter Review + Temp Cleanup"]
+  A["Raw Bug Video (.mp4/.mov)\n+ App URL & Source"] --> B["Stage 0: Video Normalize\n& Audio/GPS Scrub (ffmpeg)"]
+  B --> C["Stage 1: Native Video Watch\nNebius Token Factory\nnvidia/Nemotron-3.5-Super-VL"]
+  A --> D["Stage 2: Live DOM Grounding\nHeadless Chromium Inspection"]
+  C --> E["Stage 3: Synthesis\nRoot Cause + Playwright Test\n+ Minimal Patch (or Abstain)"]
+  D --> E
+  E --> F["Stage 4: Live Chromium Execution\n& Self-Healing Repair Loop\n(Nemotron 3.5 Lightning + Super VL)"]
+  F -->|"Selector/Test Error"| F
+  F -->|"Real Bug Reproduced (RED)"| G["Stage 5: Auto-Patch Verify\nRe-run Test on Patched App (GREEN)"]
+  G --> H["Verified Evidence Pack\n(Replay Video + Test + Patch + MD/HTML)"]
 ```
 
+## Verified Live Benchmark (`nvidia/Nemotron-3.5-Super-VL` + `nvidia/Nemotron-3_5-Lightning`)
+Evaluated on **12 real headless Chromium browser cases** (`6 dev` + `6 SHA-256 locked blind heldout`, zero extensions/SDKs, zero console errors, zero `// BUG:` hints; full breakdown in [docs/benchmark-results.md](docs/benchmark-results.md)):
+
+| Split | Metric | Single-Shot Baseline | **PixelRepro Agent** | Lift |
+| --- | --- | ---: | ---: | ---: |
+| **Blind `heldout` (n=6)** | Verified Bug Reproduction (`RED` → `GREEN`) | 75.0% (3/4) | **100.0% (4/4)** | **+25.0 pp** |
+| **Blind `heldout` (n=6)** | Auto-Patch Verification (`RED` → `GREEN`) | 50.0% (2/4) | **75.0% (3/4)** | **+25.0 pp** |
+| **Blind `heldout` (n=6)** | Control Abstention (`no_bug` + `login`) | 100.0% (2/2) | **100.0% (2/2)** | 0.0 pp |
+| **Combined (n=12)** | Verified Bug Reproduction (`RED` → `GREEN`) | 50.0% (4/8) | **100.0% (8/8)** | **+50.0 pp** |
+| **Combined (n=12)** | Auto-Patch Verification (`RED` → `GREEN`) | 25.0% (2/8) | **87.5% (7/8)** | **+62.5 pp** |
+
 ## Quickstart
-Requirements: Node.js 24+, FFmpeg/FFprobe, Python 3.10+ (Pillow + NumPy only for regenerating synthetic test fixtures).
+Requirements: Node.js 24+, Python 3.10+ with `playwright` (Chromium), FFmpeg/FFprobe.
 
 ```bash
 cp .env.example .env
-# Add your NEBIUS_API_KEY in .env (never commit .env)
+# Add NEBIUS_API_KEY to .env (never commit .env)
 
-npm run test:unit          # Verify held-out lock, scorer math, Stage 0-2 gates, and report export
-npm run eval:offline       # Run Stage 0-2 on all 20 synthetic dev MP4 pairs
-npm run nebius:smoke       # Verify live Nemotron 3.5 Super VL model ID and 1-call completion
-npm run eval:live          # Benchmark full pipeline vs plain prompt on dev split
-npm run eval:heldout       # Final locked pass-mark check on blind 20-case held-out set
+npm run test:unit          # Verify benchmark lock, video normalizer, DOM runner, and report export
+npm run nebius:smoke       # Verify live Nemotron 3.5 Super VL & Lightning endpoints
+npm run eval:dev           # Run PixelRepro vs single-shot baseline on 6-case dev split
+npm run eval:heldout       # Run locked 6-case blind held-out benchmark
+npm run repro -- --video bug.mp4 --url file:///path/to/app.html --source app.html --html report.html
 ```
-
-## Benchmark Results (Live on `nvidia/Nemotron-3.5-Super-VL`, `synthetic: true`)
-Evaluated on the **locked blind 20-case held-out split** (never tuned on; see [docs/benchmark-results.md](docs/benchmark-results.md) for full `dev` + `heldout` confusion matrices and honest error analysis):
-
-| Metric | Plain Prompt Baseline | DepositProof Pipeline | Delta | Pass Mark | Status |
-| --- | ---: | ---: | ---: | --- | :---: |
-| **False New-Damage Rate** *(lower is better)* | 18.8% (3/16) | **0.0%** (0/16) | **-18.8 pp** | <= 10.0% | **PASS** |
-| **Pre-existing Called New** *(lower is better)* | 0.0% (0/3) | **0.0%** (0/3) | 0.0 pp | <= 10.0% | **PASS** |
-| **5-Way Overall Accuracy** | 70.0% (14/20) | **85.0%** (17/20) | **+15.0 pp** | >= 80.0% | **PASS** |
-| **New Damage Recall** | 100.0% (4/4) | **75.0%** (3/4) | -25.0 pp | >= 75.0% | **PASS** |
-| **Cleaning Recall** | 75.0% (3/4) | **100.0%** (4/4) | **+25.0 pp** | >= 75.0% | **PASS** |
-| **Abstention Recall (`cant_tell`)** | 33.3% (1/3) | **100.0%** (3/3) | **+66.7 pp** | >= 85.0% | **PASS** |
-| **Privacy Scrub & Cleanup** | 100.0% | **100.0%** | 0.0 pp | = 100.0% | **PASS** |
-
-*On `dev` (n=20): **90.0%** overall accuracy (+35.0 pp vs 55.0% baseline), **0.0%** false new-damage rate (-18.8 pp vs 18.8% baseline), **100.0%** cleaning recall, **100.0%** abstention recall. Real handheld UK room validation is scheduled next.*
-
-## Privacy by Design
-- Container metadata, GPS/location tags, device identifiers, and audio tracks are stripped via `ffmpeg` before any frame is processed.
-- Temporary workspaces are deleted automatically inside a `finally` block after every run.
-- All test fixtures in `tests/fixtures/` are 100% synthetic (`synthetic: true`); real homes are never committed to this repo.
 
 ## License
 MIT — see [LICENSE](LICENSE).

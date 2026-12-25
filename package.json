@@ -1,20 +1,17 @@
 {
-  "name": "depositproof",
+  "name": "pixelrepro",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Renter-first move-in vs move-out room video comparison with adversarial verification on Nebius Token Factory (Nemotron 3.5 Super VL).",
+  "description": "Zero-extension raw bug screen-video to verified Playwright reproduction test, root cause, and auto-verified fix powered by NVIDIA Nemotron 3.5 Super VL + Lightning on Nebius Token Factory.",
   "scripts": {
-    "fixtures:generate": "python3 scripts/generate-fixtures.py",
     "test:unit": "node --test tests/unit/*.test.ts",
-    "eval:offline": "node scripts/run-offline-stages.ts",
-    "eval:live": "node scripts/run-eval.ts --split dev",
-    "eval:live:video": "node scripts/run-eval.ts --split dev --native-video",
-    "eval:dev:quick": "node scripts/run-eval.ts --split dev --limit 3",
-    "eval:heldout": "node scripts/run-eval.ts --split heldout",
-    "eval:score": "node eval/score.ts",
-    "compare": "node scripts/compare-cli.ts",
+    "bench:record": "python3 scripts/record-benchmark.py",
     "nebius:check": "node scripts/check-nebius.ts",
-    "nebius:smoke": "node scripts/check-nebius.ts --smoke"
+    "nebius:smoke": "node scripts/check-nebius.ts --smoke",
+    "repro": "node scripts/repro-cli.ts",
+    "eval:dev": "node scripts/run-eval.ts --split dev",
+    "eval:heldout": "node scripts/run-eval.ts --split heldout",
+    "eval:score": "node eval/score.ts"
   }
 }

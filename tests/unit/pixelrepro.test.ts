@@ -1,0 +1,171 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { pathToFileURL } from "node:url";
+import { scoreEvalResults, type BenchmarkManifest, type EvalResultFile } from "../../eval/score.ts";
+import { resolvePythonBin } from "../../src/agent/pipeline.ts";
+import { extractJsonObject, MissingNebiusApiKeyError, NebiusClient } from "../../src/nebius/client.ts";
+import { exportGitHubIssueMarkdown, exportHtmlReport } from "../../src/report/export.ts";
+import type { ReproReport } from "../../src/types.ts";
+import { cleanupTempWorkDir, createTempWorkDir, normalizeBugVideo } from "../../src/video/normalize.ts";
+
+const ROOT = process.cwd();
+const MANIFEST_PATH = path.join(ROOT, "benchmarks/manifest.json");
+const LOCK_PATH = path.join(ROOT, "benchmarks/heldout.lock.json");
+const RUNNER_PATH = path.join(ROOT, "src/browser/runner.py");
+
+function sha256(p: string): string {
+  return crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex");
+}
+
+test("12-case benchmark manifest and blind heldout SHA-256 lock are intact", () => {
+  const manifest = JSON.parse(fs.readFileSync(MANIFEST_PATH, "utf8")) as BenchmarkManifest;
+  const lock = JSON.parse(fs.readFileSync(LOCK_PATH, "utf8")) as {
+    caseCount: number;
+    bundleSha256: string;
+    files: Record<string, string>;
+  };
+  assert.equal(manifest.cases.length, 12);
+  assert.equal(manifest.cases.filter((c) => c.split === "dev").length, 6);
+  assert.equal(manifest.cases.filter((c) => c.split === "heldout").length, 6);
+  assert.equal(lock.caseCount, 6);
+
+  for (const [rel, hash] of Object.entries(lock.files)) {
+    const abs = path.join(ROOT, rel);
+    assert.ok(fs.existsSync(abs), `Missing locked file: ${rel}`);
+    assert.equal(sha256(abs), hash, `Heldout file tampered: ${rel}`);
+  }
+});
+
+test("video normalizer strips audio/metadata cleanly and deletes temp dir", async () => {
+  const tmp = createTempWorkDir("pr-norm-test-");
+  try {
+    const srcMp4 = path.join(ROOT, "benchmarks/videos/dev/dev_01_cart_promo_desync.mp4");
+    const info = await normalizeBugVideo(srcMp4, tmp);
+    assert.equal(info.audioStripped, true);
+    assert.equal(info.metadataStripped, true);
+    assert.ok(info.sizeBytes > 1000);
+    assert.ok(info.width <= 1280 && info.height <= 720);
+  } finally {
+    assert.equal(cleanupTempWorkDir(tmp), true);
+  }
+});
+
+test("Playwright DOM inspector detects normal app vs login wall accurately", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pr-dom-"));
+  try {
+    const appUrl = pathToFileURL(path.join(ROOT, "benchmarks/apps/dev/dev_01_cart_promo_desync/broken.html")).href;
+    const appDom = JSON.parse(execFileSync(resolvePythonBin(), [RUNNER_PATH, "inspect", appUrl, tmp], { encoding: "utf8" })) as {
+      looksLikeLoginWall: boolean;
+      interactiveElements: { testId: string }[];
+    };
+    assert.equal(appDom.looksLikeLoginWall, false);
+    assert.ok(appDom.interactiveElements.some((e) => e.testId === "add-keyboard"));
+
+    const loginUrl = pathToFileURL(path.join(ROOT, "benchmarks/apps/dev/dev_06_control_login_wall/broken.html")).href;
+    const loginDom = JSON.parse(execFileSync(resolvePythonBin(), [RUNNER_PATH, "inspect", loginUrl, tmp], { encoding: "utf8" })) as {
+      hasPasswordInput: boolean;
+      looksLikeLoginWall: boolean;
+    };
+    assert.equal(loginDom.hasPasswordInput, true);
+    assert.equal(loginDom.looksLikeLoginWall, true);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("scorer math enforces reproduction, auto-patch, control abstention, and baseline lift gates", () => {
+  const manifest = JSON.parse(fs.readFileSync(MANIFEST_PATH, "utf8")) as BenchmarkManifest;
+  const devCases = manifest.cases.filter((c) => c.split === "dev");
+
+  const baseFixture: EvalResultFile = {
+    runType: "unit_test_fixture",
+    split: "dev",
+    models: { vlModel: "UNIT_TEST" },
+    generatedAt: "2026-12-25T00:00:00Z",
+    records: devCases.map((c, i) => ({
+      caseId: c.id,
+      expectedStatus: c.expectedStatus,
+      predictedStatus: c.expectedStatus,
+      brokenExitCode: c.expectedStatus === "bug_reproducible" ? 1 : null,
+      fixedExitCode: c.expectedStatus === "bug_reproducible" ? (i < 2 ? 0 : 1) : null,
+      verifiedReproduction: c.expectedStatus === "bug_reproducible" && i < 2,
+      autoPatchRedToGreen: c.expectedStatus === "bug_reproducible" && i < 2,
+      selfHealAttempts: 0,
+      selfHealSavedCase: false,
+      apiCalls: 1,
+      totalTokens: 1000,
+      latencyMs: 5000,
+    })),
+  };
+
+  const perfectFixture: EvalResultFile = {
+    ...baseFixture,
+    records: devCases.map((c) => ({
+      caseId: c.id,
+      expectedStatus: c.expectedStatus,
+      predictedStatus: c.expectedStatus,
+      brokenExitCode: c.expectedStatus === "bug_reproducible" ? 1 : null,
+      fixedExitCode: c.expectedStatus === "bug_reproducible" ? 0 : null,
+      verifiedReproduction: c.expectedStatus === "bug_reproducible",
+      autoPatchRedToGreen: c.expectedStatus === "bug_reproducible",
+      selfHealAttempts: 1,
+      selfHealSavedCase: false,
+      apiCalls: 3,
+      totalTokens: 3000,
+      latencyMs: 12000,
+    })),
+  };
+
+  const bScore = scoreEvalResults(manifest, baseFixture, "dev");
+  assert.equal(bScore.allGatesPassed, false);
+  const pScore = scoreEvalResults(manifest, perfectFixture, "dev", bScore);
+  assert.equal(pScore.allGatesPassed, true);
+  assert.equal(pScore.verifiedReproRate, 1);
+  assert.equal(pScore.controlAccuracy, 1);
+});
+
+test("Nebius client JSON parser, missing-key guard, and XSS-safe HTML/Markdown export", () => {
+  assert.deepEqual(extractJsonObject('<think>ok</think>\n```json\n{"status":"no_bug_observed"}\n```'), {
+    status: "no_bug_observed",
+  });
+  const saved = process.env.NEBIUS_API_KEY;
+  delete process.env.NEBIUS_API_KEY;
+  try {
+    assert.throws(() => new NebiusClient({ apiKey: "" }), MissingNebiusApiKeyError);
+  } finally {
+    if (saved !== undefined) process.env.NEBIUS_API_KEY = saved;
+  }
+
+  const sampleReport: ReproReport = {
+    schemaVersion: "1.0.0",
+    generatedAt: "2026-12-25T00:00:00Z",
+    mode: "pixelrepro_agent",
+    modelsUsed: { vlModel: "nvidia/Nemotron-3.5-Super-VL", fastModel: "nvidia/Nemotron-3_5-Lightning" },
+    apiCalls: 3,
+    tokenUsage: { promptTokens: 100, completionTokens: 50, reasoningTokens: 20, videoTokens: 80, totalTokens: 150 },
+    latencyMs: 5000,
+    status: "bug_reproducible",
+    statusReason: "Confirmed",
+    videoInfo: { durationSec: 5, width: 1024, height: 640, sizeBytes: 40000, audioStripped: true, metadataStripped: true, transcoded: false },
+    observedSteps: ["Click <script>alert(1)</script>"],
+    bugSummary: "Discount stale",
+    rootCause: "Cached value",
+    playwrightScript: "print('ok')",
+    proposedPatch: { fileName: "broken.html", search: "old", replace: "new", explanation: "recompute" },
+    selfHealHistory: [],
+    selfHealSavedCase: false,
+    reproductionVerifiedOnBroken: true,
+    patchVerification: { patchApplied: true, verifiedRedToGreen: true },
+  };
+
+  const html = exportHtmlReport(sampleReport);
+  assert.ok(!html.includes("<script>alert(1)</script>"));
+  assert.ok(html.includes("&lt;script&gt;alert(1)&lt;/script&gt;"));
+  const md = exportGitHubIssueMarkdown(sampleReport);
+  assert.ok(md.includes("RED→GREEN=YES (GREEN)"));
+});

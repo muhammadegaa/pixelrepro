@@ -1,81 +1,12 @@
 /**
- * DepositProof Evidence Pack Exporter (src/report/export.ts)
- *
- * Converts a ComparisonReport (with optional renter review edits) into:
- * - Clean JSON evidence bundle (with mandatory non-legal disclaimer + privacy audit)
- * - Self-contained, print-ready HTML/PDF evidence report with side-by-side frames,
- *   timestamps, cleaning vs damage separation, and adversarial skeptic audit trail.
- *
- * Security: All dynamic strings are strictly HTML-escaped; image refs are restricted
- * to safe `data:image/jpeg;base64,...` or `data:image/png;base64,...` strings.
+ * PixelRepro Evidence Report Exporter (src/report/export.ts)
+ * Exports self-contained HTML/PDF reports and GitHub Issue Markdown from a ReproReport.
  */
 
-import {
-  EVIDENCE_DISCLAIMER,
-  type ComparisonReport,
-  type FinalFinding,
-  type FindingLabel,
-  type RenterReviewStatus,
-} from "../pipeline/types.ts";
+import type { ReproReport } from "../types.ts";
 
-export interface RenterReviewOverride {
-  status: RenterReviewStatus;
-  note?: string;
-  labelOverride?: FindingLabel;
-}
-
-export interface ExportOptions {
-  roomName?: string;
-  propertyNote?: string;
-  moveInDate?: string;
-  moveOutDate?: string;
-  renterOverrides?: Record<string, RenterReviewOverride>;
-  includeDismissed?: boolean;
-}
-
-const LABEL_META: Record<
-  FindingLabel,
-  { title: string; badgeBg: string; badgeText: string; border: string; explanation: string }
-> = {
-  new: {
-    title: "Possible New Damage",
-    badgeBg: "#fee2e2",
-    badgeText: "#991b1b",
-    border: "#fca5a5",
-    explanation: "Permanent physical mark visible at move-out that was not seen at move-in.",
-  },
-  cleaning: {
-    title: "Cleaning Item (Not Permanent Damage)",
-    badgeBg: "#fef3c7",
-    badgeText: "#92400e",
-    border: "#fcd34d",
-    explanation: "Removable surface dirt, grease, limescale, dust, or spill rather than structural damage.",
-  },
-  already_there: {
-    title: "Already Present at Move-In",
-    badgeBg: "#dbeafe",
-    badgeText: "#1e40af",
-    border: "#93c5fd",
-    explanation: "Visible in both move-in and move-out footage — pre-existing condition.",
-  },
-  cant_tell: {
-    title: "Can't Tell (Insufficient Visual Evidence)",
-    badgeBg: "#f3f4f6",
-    badgeText: "#374151",
-    border: "#d1d5db",
-    explanation: "Footage was blurry, poorly lit, or showed non-overlapping areas — abstained to avoid guessing.",
-  },
-  no_change: {
-    title: "No Visible Physical Change",
-    badgeBg: "#dcfce7",
-    badgeText: "#166534",
-    border: "#86efac",
-    explanation: "Matched surface looks physically consistent between move-in and move-out.",
-  },
-};
-
-export function escapeHtml(input: string): string {
-  return String(input)
+export function escapeHtml(str: string): string {
+  return String(str)
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
@@ -83,351 +14,139 @@ export function escapeHtml(input: string): string {
     .replaceAll("'", "&#39;");
 }
 
-function sanitizeImageDataUrl(ref: string | undefined): string | null {
-  if (!ref) return null;
-  if (/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(ref)) {
-    return ref;
+export function exportGitHubIssueMarkdown(report: ReproReport): string {
+  const lines: string[] = [];
+  lines.push(`## PixelRepro Bug Report — \`${report.status}\``);
+  lines.push("");
+  if (report.bugSummary) {
+    lines.push(`**Summary:** ${report.bugSummary}`);
+    lines.push("");
   }
-  return null;
-}
-
-export function applyRenterReviews(
-  report: ComparisonReport,
-  overrides: Record<string, RenterReviewOverride> = {},
-): ComparisonReport {
-  const updatedFindings: FinalFinding[] = report.findings.map((finding) => {
-    const ov = overrides[finding.findingId];
-    if (!ov) return { ...finding, renterReview: { ...finding.renterReview } };
-    return {
-      ...finding,
-      label: ov.labelOverride ?? finding.label,
-      renterReview: {
-        status: ov.status,
-        note: ov.note !== undefined ? ov.note : finding.renterReview.note,
-      },
-    };
-  });
-
-  return {
-    ...report,
-    disclaimer: report.disclaimer?.trim() ? report.disclaimer : EVIDENCE_DISCLAIMER,
-    findings: updatedFindings,
-  };
-}
-
-export function exportReportJson(report: ComparisonReport, options: ExportOptions = {}): string {
-  const reviewed = applyRenterReviews(report, options.renterOverrides);
-  const findings = options.includeDismissed
-    ? reviewed.findings
-    : reviewed.findings.filter((f) => f.renterReview.status !== "dismissed");
-
-  const payload = {
-    schemaVersion: reviewed.schemaVersion,
-    exportedAt: new Date().toISOString(),
-    disclaimer: EVIDENCE_DISCLAIMER,
-    metadata: {
-      roomName: options.roomName ?? "Unspecified Room",
-      propertyNote: options.propertyNote ?? "",
-      moveInDate: options.moveInDate ?? "",
-      moveOutDate: options.moveOutDate ?? "",
-    },
-    model: reviewed.model,
-    privacyAudit: reviewed.privacyAudit,
-    localPrecheck: reviewed.localPrecheck,
-    overallLabel: reviewed.overallLabel,
-    findings,
-  };
-
-  return JSON.stringify(payload, null, 2);
-}
-
-function renderFindingCard(finding: FinalFinding): string {
-  const meta = LABEL_META[finding.label];
-  const inImg = sanitizeImageDataUrl(finding.moveInImageRef);
-  const outImg = sanitizeImageDataUrl(finding.moveOutImageRef);
-  const downgradeBadge = finding.wasDowngradedBySkeptic
-    ? `<span class="chip chip-skeptic">Skeptic check revised from ${escapeHtml(finding.initialLabel)} &rarr; ${escapeHtml(finding.label)}</span>`
-    : "";
-
-  const imagesHtml =
-    inImg || outImg
-      ? `<div class="frame-grid">
-          <figure>
-            ${inImg ? `<img src="${inImg}" alt="Move-in frame at ${finding.moveInTimestampSec}s" />` : `<div class="frame-placeholder">No move-in still attached</div>`}
-            <figcaption>Move-In &middot; t=${escapeHtml(String(finding.moveInTimestampSec))}s</figcaption>
-          </figure>
-          <figure>
-            ${outImg ? `<img src="${outImg}" alt="Move-out frame at ${finding.moveOutTimestampSec}s" />` : `<div class="frame-placeholder">No move-out still attached</div>`}
-            <figcaption>Move-Out &middot; t=${escapeHtml(String(finding.moveOutTimestampSec))}s</figcaption>
-          </figure>
-        </div>`
-      : `<p class="timestamps">Matched timestamps: Move-In <strong>t=${escapeHtml(String(finding.moveInTimestampSec))}s</strong> vs Move-Out <strong>t=${escapeHtml(String(finding.moveOutTimestampSec))}s</strong></p>`;
-
-  const renterNoteHtml = finding.renterReview.note.trim()
-    ? `<p class="renter-note"><strong>Renter note:</strong> ${escapeHtml(finding.renterReview.note.trim())}</p>`
-    : "";
-
-  return `<article class="card" style="border-left: 5px solid ${meta.border};">
-    <div class="card-header">
-      <div>
-        <span class="badge" style="background:${meta.badgeBg};color:${meta.badgeText};">${escapeHtml(meta.title)}</span>
-        ${downgradeBadge}
-      </div>
-      <span class="review-pill review-${escapeHtml(finding.renterReview.status)}">Renter status: ${escapeHtml(finding.renterReview.status)}</span>
-    </div>
-    <h3>${escapeHtml(finding.area)}</h3>
-    <p class="summary">${escapeHtml(finding.summary)}</p>
-    ${imagesHtml}
-    <dl class="evidence-dl">
-      <dt>Move-in visual observation</dt>
-      <dd>${escapeHtml(finding.moveInEvidence)}</dd>
-      <dt>Move-out visual observation</dt>
-      <dd>${escapeHtml(finding.moveOutEvidence)}</dd>
-      <dt>Adversarial disprove check</dt>
-      <dd>${escapeHtml(finding.skepticNote)}</dd>
-    </dl>
-    ${renterNoteHtml}
-  </article>`;
-}
-
-export function exportReportHtml(report: ComparisonReport, options: ExportOptions = {}): string {
-  const reviewed = applyRenterReviews(report, options.renterOverrides);
-  const visibleFindings = options.includeDismissed
-    ? reviewed.findings
-    : reviewed.findings.filter((f) => f.renterReview.status !== "dismissed");
-
-  const roomName = escapeHtml(options.roomName ?? "Rental Room");
-  const propertyLine = options.propertyNote?.trim()
-    ? `<p class="meta-line"><strong>Reference:</strong> ${escapeHtml(options.propertyNote.trim())}</p>`
-    : "";
-  const datesLine =
-    options.moveInDate || options.moveOutDate
-      ? `<p class="meta-line"><strong>Dates:</strong> Move-in ${escapeHtml(options.moveInDate || "unspecified")} &rarr; Move-out ${escapeHtml(options.moveOutDate || "unspecified")}</p>`
-      : "";
-
-  const counts: Record<FindingLabel, number> = {
-    new: 0,
-    cleaning: 0,
-    already_there: 0,
-    cant_tell: 0,
-    no_change: 0,
-  };
-  for (const f of visibleFindings) {
-    counts[f.label]++;
+  lines.push(`**Status:** \`${report.status}\` — ${report.statusReason}`);
+  lines.push(
+    `**Verification:** Broken build reproduced=${report.reproductionVerifiedOnBroken ? "YES (RED)" : "NO"} | Auto-patch RED→GREEN=${report.patchVerification?.verifiedRedToGreen ? "YES (GREEN)" : "NO"} | Self-heal attempts=${report.selfHealHistory.length}`,
+  );
+  lines.push("");
+  if (report.observedSteps.length > 0) {
+    lines.push("### Observed Video Steps (Zero Extension / Raw Pixels)");
+    report.observedSteps.forEach((s, i) => lines.push(`${i + 1}. ${s}`));
+    lines.push("");
   }
+  if (report.rootCause) {
+    lines.push("### Root Cause");
+    lines.push(report.rootCause);
+    lines.push("");
+  }
+  if (report.proposedPatch) {
+    lines.push(`### Proposed Minimal Patch (\`${report.proposedPatch.fileName}\`)`);
+    lines.push(report.proposedPatch.explanation);
+    lines.push("```diff");
+    for (const l of report.proposedPatch.search.split("\n")) lines.push(`- ${l}`);
+    for (const l of report.proposedPatch.replace.split("\n")) lines.push(`+ ${l}`);
+    lines.push("```");
+    lines.push("");
+  }
+  if (report.playwrightScript) {
+    lines.push("### Verified Playwright Reproduction Test");
+    lines.push("```python");
+    lines.push(report.playwrightScript);
+    lines.push("```");
+    lines.push("");
+  }
+  lines.push(
+    `*Generated by PixelRepro using ${report.modelsUsed.vlModel}${report.modelsUsed.fastModel ? ` + ${report.modelsUsed.fastModel}` : ""} on Nebius Token Factory (${report.tokenUsage.totalTokens} tokens, ${(report.latencyMs / 1000).toFixed(1)}s).*`,
+  );
+  return lines.join("\n");
+}
 
-  const privacyOk =
-    reviewed.privacyAudit.metadataStripped &&
-    reviewed.privacyAudit.audioStripped &&
-    reviewed.privacyAudit.uploadsDeleted &&
-    reviewed.privacyAudit.locationTagsAfter.length === 0;
+export function exportHtmlReport(report: ReproReport): string {
+  const statusColor =
+    report.status === "bug_reproducible"
+      ? report.patchVerification?.verifiedRedToGreen
+        ? "#166534"
+        : "#991b1b"
+      : "#1e40af";
+  const statusBg =
+    report.status === "bug_reproducible"
+      ? report.patchVerification?.verifiedRedToGreen
+        ? "#dcfce7"
+        : "#fee2e2"
+      : "#dbeafe";
 
-  const custody = reviewed.privacyAudit.chainOfCustody;
-  const custodyHtml = custody
-    ? `<section class="custody-box">
-      <strong>Original File Chain-of-Custody (keep your original unedited MP4s for UK TDS/DPS/MyDeposits adjudication):</strong>
-      <div>Move-in SHA-256: <code>${escapeHtml(custody.moveInSha256.slice(0, 24))}&hellip;</code>${custody.moveInRecordedAt ? ` &middot; Recorded: ${escapeHtml(custody.moveInRecordedAt)}` : ""}</div>
-      <div>Move-out SHA-256: <code>${escapeHtml(custody.moveOutSha256.slice(0, 24))}&hellip;</code>${custody.moveOutRecordedAt ? ` &middot; Recorded: ${escapeHtml(custody.moveOutRecordedAt)}` : ""}</div>
-    </section>`
+  const stepsHtml = report.observedSteps.map((s) => `<li>${escapeHtml(s)}</li>`).join("");
+  const healRows = report.selfHealHistory
+    .map(
+      (h) =>
+        `<tr><td>#${h.attempt}</td><td><code>rc=${h.execution.exitCode}</code> (${h.execution.durationMs}ms)</td><td>${escapeHtml(h.triageVerdict)}</td><td>${escapeHtml(h.triageReason)}</td></tr>`,
+    )
+    .join("");
+
+  const patchBlock = report.proposedPatch
+    ? `<section class="card">
+        <h2>Proposed Minimal Patch (${escapeHtml(report.proposedPatch.fileName)})</h2>
+        <p>${escapeHtml(report.proposedPatch.explanation)}</p>
+        <pre><code>${escapeHtml(
+          report.proposedPatch.search
+            .split("\n")
+            .map((l) => `- ${l}`)
+            .concat(report.proposedPatch.replace.split("\n").map((l) => `+ ${l}`))
+            .join("\n"),
+        )}</code></pre>
+      </section>`
     : "";
-
-  const cardsHtml =
-    visibleFindings.length > 0
-      ? visibleFindings.map(renderFindingCard).join("\n")
-      : `<p class="empty">No active visual findings to display.</p>`;
 
   return `<!doctype html>
-<html lang="en-GB">
+<html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>DepositProof Visual Evidence Pack — ${roomName}</title>
+  <title>PixelRepro Report — ${escapeHtml(report.status)}</title>
   <style>
-    :root { color-scheme: light; }
-    * { box-sizing: border-box; }
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      color: #111827;
-      background: #f9fafb;
-      margin: 0;
-      padding: 24px;
-      line-height: 1.5;
-    }
-    .page {
-      max-width: 900px;
-      margin: 0 auto;
-      background: #ffffff;
-      border: 1px solid #e5e7eb;
-      border-radius: 10px;
-      padding: 28px 32px;
-    }
-    .disclaimer {
-      background: #fffbeb;
-      border: 1px solid #f59e0b;
-      color: #78350f;
-      border-radius: 8px;
-      padding: 12px 16px;
-      font-size: 13px;
-      margin-bottom: 20px;
-    }
-    header { border-bottom: 1px solid #e5e7eb; padding-bottom: 16px; margin-bottom: 20px; }
-    h1 { margin: 0 0 6px; font-size: 24px; }
-    h2 { font-size: 17px; margin: 24px 0 12px; }
-    h3 { font-size: 16px; margin: 10px 0 6px; }
-    .meta-line { margin: 4px 0; font-size: 14px; color: #374151; }
-    .stats {
-      display: grid;
-      grid-template-columns: repeat(5, minmax(0, 1fr));
-      gap: 10px;
-      margin: 16px 0;
-    }
-    .stat {
-      border: 1px solid #e5e7eb;
-      border-radius: 8px;
-      padding: 10px 12px;
-      background: #f9fafb;
-    }
-    .stat strong { display: block; font-size: 20px; }
-    .stat span { font-size: 12px; color: #4b5563; }
-    .privacy-box {
-      background: #f0fdf4;
-      border: 1px solid #86efac;
-      color: #166534;
-      border-radius: 8px;
-      padding: 10px 14px;
-      font-size: 13px;
-      margin-bottom: 20px;
-    }
-    .privacy-warn {
-      background: #fef2f2;
-      border-color: #fca5a5;
-      color: #991b1b;
-    }
-    .custody-box {
-      background: #eff6ff;
-      border: 1px solid #bfdbfe;
-      color: #1e3a8a;
-      border-radius: 8px;
-      padding: 10px 14px;
-      font-size: 12px;
-      margin-bottom: 16px;
-    }
-    .custody-box code {
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 11px;
-    }
-    .card {
-      border: 1px solid #e5e7eb;
-      border-radius: 8px;
-      padding: 16px 18px;
-      margin-bottom: 16px;
-      background: #ffffff;
-      break-inside: avoid;
-    }
-    .card-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 8px;
-    }
-    .badge {
-      display: inline-block;
-      font-size: 12px;
-      font-weight: 600;
-      padding: 3px 9px;
-      border-radius: 999px;
-    }
-    .chip-skeptic {
-      display: inline-block;
-      font-size: 11px;
-      background: #eef2ff;
-      color: #3730a3;
-      padding: 3px 8px;
-      border-radius: 999px;
-      margin-left: 6px;
-    }
-    .review-pill {
-      font-size: 12px;
-      padding: 2px 8px;
-      border-radius: 6px;
-      background: #f3f4f6;
-      color: #374151;
-    }
-    .review-confirmed { background: #dcfce7; color: #166534; }
-    .review-disputed { background: #fee2e2; color: #991b1b; }
-    .summary { margin: 6px 0 12px; font-size: 14px; }
-    .frame-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 12px;
-      margin: 12px 0;
-    }
-    figure { margin: 0; border: 1px solid #e5e7eb; border-radius: 6px; overflow: hidden; background: #111827; }
-    figure img { width: 100%; height: auto; display: block; }
-    figcaption { background: #f9fafb; color: #374151; font-size: 12px; padding: 6px 10px; }
-    .frame-placeholder { color: #9ca3af; font-size: 12px; padding: 32px 12px; text-align: center; }
-    .timestamps { font-size: 13px; color: #4b5563; margin: 8px 0; }
-    .evidence-dl { margin: 10px 0 0; font-size: 13px; }
-    .evidence-dl dt { font-weight: 600; color: #374151; margin-top: 8px; }
-    .evidence-dl dd { margin: 2px 0 0; color: #1f2937; }
-    .renter-note {
-      margin: 12px 0 0;
-      padding: 8px 12px;
-      background: #f3f4f6;
-      border-radius: 6px;
-      font-size: 13px;
-    }
-    footer {
-      margin-top: 24px;
-      padding-top: 14px;
-      border-top: 1px solid #e5e7eb;
-      font-size: 12px;
-      color: #6b7280;
-    }
-    @media print {
-      body { background: #ffffff; padding: 0; }
-      .page { border: none; padding: 0; max-width: none; }
-    }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #f8fafc; color: #0f172a; margin: 0; padding: 24px; line-height: 1.5; }
+    .page { max-width: 920px; margin: 0 auto; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 28px 32px; }
+    .pill { display: inline-block; padding: 4px 12px; border-radius: 999px; font-weight: 700; font-size: 13px; background: ${statusBg}; color: ${statusColor}; }
+    .grid { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; margin: 16px 0; }
+    .stat { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 12px; }
+    .stat strong { display: block; font-size: 18px; }
+    .stat span { font-size: 12px; color: #475569; }
+    .card { border: 1px solid #e2e8f0; border-radius: 10px; padding: 16px 18px; margin: 16px 0; break-inside: avoid; }
+    pre { background: #0f172a; color: #e2e8f0; padding: 14px; border-radius: 8px; overflow-x: auto; font-size: 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #e2e8f0; }
+    @media print { body { background: #fff; padding: 0; } .page { border: none; padding: 0; } }
   </style>
 </head>
 <body>
   <main class="page">
-    <div class="disclaimer"><strong>Important Notice:</strong> ${escapeHtml(EVIDENCE_DISCLAIMER)}</div>
-    <header>
-      <h1>DepositProof Visual Evidence Pack &mdash; ${roomName}</h1>
-      ${propertyLine}
-      ${datesLine}
-      <p class="meta-line"><strong>Generated:</strong> ${escapeHtml(reviewed.generatedAt)} &middot; <strong>Model:</strong> ${escapeHtml(reviewed.model.modelId)} (${escapeHtml(reviewed.model.provider)}, ${escapeHtml(reviewed.model.mode)})</p>
-    </header>
+    <span class="pill">${escapeHtml(report.status)}</span>
+    <h1>PixelRepro Verified Bug Evidence</h1>
+    <p>${escapeHtml(report.bugSummary || report.statusReason)}</p>
 
-    <section class="privacy-box ${privacyOk ? "" : "privacy-warn"}">
-      <strong>Privacy Verification:</strong>
-      Metadata/GPS stripped: ${reviewed.privacyAudit.metadataStripped ? "YES" : "NO"}
-      (${reviewed.privacyAudit.locationTagsBefore.length} sensitive tag(s) removed &rarr; ${reviewed.privacyAudit.locationTagsAfter.length} remaining)
-      &middot; Audio stripped: ${reviewed.privacyAudit.audioStripped ? "YES" : "NO"}
-      &middot; Temporary uploads deleted: ${reviewed.privacyAudit.uploadsDeleted ? "YES" : "NO"}
+    <div class="grid">
+      <div class="stat"><strong>${report.reproductionVerifiedOnBroken ? "RED (Verified)" : "Not Repro"}</strong><span>Broken Build</span></div>
+      <div class="stat"><strong>${report.patchVerification?.verifiedRedToGreen ? "GREEN (Fixed)" : "N/A"}</strong><span>Auto-Patch Proof</span></div>
+      <div class="stat"><strong>${report.selfHealHistory.length}</strong><span>Live Chromium Runs</span></div>
+      <div class="stat"><strong>${(report.latencyMs / 1000).toFixed(1)}s</strong><span>${report.tokenUsage.totalTokens} tokens</span></div>
+    </div>
+
+    <section class="card">
+      <h2>Observed Steps From Raw Video</h2>
+      <ol>${stepsHtml || "<li>No steps extracted.</li>"}</ol>
+      ${report.rootCause ? `<p><strong>Root Cause:</strong> ${escapeHtml(report.rootCause)}</p>` : ""}
     </section>
 
-    ${custodyHtml}
+    ${
+      healRows
+        ? `<section class="card"><h2>Live Chromium Execution &amp; Self-Healing Log</h2><table><thead><tr><th>Run</th><th>Exit</th><th>Triage</th><th>Reason</th></tr></thead><tbody>${healRows}</tbody></table></section>`
+        : ""
+    }
 
-    <section class="stats" aria-label="Finding summary counts">
-      <div class="stat"><strong>${counts.new}</strong><span>Possible New Damage</span></div>
-      <div class="stat"><strong>${counts.cleaning}</strong><span>Cleaning Items</span></div>
-      <div class="stat"><strong>${counts.already_there}</strong><span>Already There</span></div>
-      <div class="stat"><strong>${counts.cant_tell}</strong><span>Can't Tell</span></div>
-      <div class="stat"><strong>${counts.no_change}</strong><span>No Change</span></div>
-    </section>
+    ${patchBlock}
 
-    <section>
-      <h2>Timestamped Findings (${visibleFindings.length})</h2>
-      ${cardsHtml}
-    </section>
-
-    <footer>
-      <p>${escapeHtml(EVIDENCE_DISCLAIMER)}</p>
-      <p>Local quality gate: ${escapeHtml(reviewed.localPrecheck.localGateOutcome)} (${escapeHtml(reviewed.localPrecheck.localGateReason)}) &middot; Best cross-video match score: ${escapeHtml(reviewed.localPrecheck.bestMatchScore.toFixed(3))}</p>
-    </footer>
+    ${
+      report.playwrightScript
+        ? `<section class="card"><h2>Runnable Playwright Reproduction Test</h2><pre><code>${escapeHtml(report.playwrightScript)}</code></pre></section>`
+        : ""
+    }
   </main>
 </body>
 </html>`;

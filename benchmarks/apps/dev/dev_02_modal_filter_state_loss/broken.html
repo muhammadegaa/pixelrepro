@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8" /><title>CloudPulse Team</title>
+<style>
+  body { font-family: -apple-system, sans-serif; background: #f8fafc; margin: 0; color: #0f172a; }
+  .layout { display: grid; grid-template-columns: 190px 1fr; min-height: 100vh; }
+  nav { background: #0f172a; color: #e2e8f0; padding: 20px; }
+  nav button { display: block; width: 100%; text-align: left; background: transparent; color: #cbd5e1; border: none; padding: 10px 12px; border-radius: 8px; cursor: pointer; margin-bottom: 4px; }
+  nav button.active { background: #1e293b; color: #fff; font-weight: 600; }
+  main { padding: 26px 32px; }
+  .toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+  select, input { padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 8px; }
+  .btn { background: #2563eb; color: #fff; border: none; border-radius: 8px; padding: 9px 14px; font-weight: 600; cursor: pointer; }
+  table { width: 100%; background: #fff; border-collapse: collapse; border: 1px solid #e2e8f0; }
+  th, td { text-align: left; padding: 12px 14px; border-bottom: 1px solid #f1f5f9; font-size: 14px; }
+  .toast { background: #dcfce7; color: #166534; padding: 10px 14px; border-radius: 8px; margin-bottom: 14px; display: none; }
+  .modal-bg { position: fixed; inset: 0; background: rgba(15,23,42,0.45); display: none; align-items: center; justify-content: center; }
+  .modal { background: #fff; border-radius: 12px; padding: 20px; width: 360px; }
+  .modal label { display: block; font-size: 13px; margin: 10px 0 4px; font-weight: 600; }
+  .modal input, .modal select { width: 100%; box-sizing: border-box; }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+</style></head>
+<body>
+  <div class="layout">
+    <nav>
+      <h2>CloudPulse</h2>
+      <button id="tab-overview" class="active" onclick="showTab('overview')">Overview</button>
+      <button id="tab-team" onclick="showTab('team')">Team</button>
+      <button id="tab-billing" onclick="showTab('billing')">Billing</button>
+    </nav>
+    <main>
+      <div id="view-overview"><h1>Workspace Overview</h1><p>Active services: 12</p></div>
+      <div id="view-billing" style="display:none;"><h1>Billing</h1><p>Plan: Pro (£99/mo)</p></div>
+      <div id="view-team" style="display:none;">
+        <h1>Team Members</h1>
+        <div id="toast" class="toast"></div>
+        <div class="toolbar">
+          <div><label for="role-filter">Role filter: </label><select id="role-filter" onchange="renderMembers()"><option value="All">All</option><option value="Admin">Admin</option><option value="Editor">Editor</option></select></div>
+          <button id="open-invite" class="btn" onclick="openModal()">Invite Member</button>
+        </div>
+        <table><thead><tr><th>Email</th><th>Role</th><th>Status</th></tr></thead><tbody id="member-rows"></tbody></table>
+      </div>
+    </main>
+  </div>
+  <div id="modal-bg" class="modal-bg">
+    <div class="modal">
+      <h3>Invite Team Member</h3>
+      <label for="invite-email">Email</label><input id="invite-email" type="email" placeholder="name@company.co.uk" />
+      <label for="invite-role">Role</label><select id="invite-role"><option value="Admin">Admin</option><option value="Editor">Editor</option></select>
+      <div class="modal-actions"><button onclick="closeModal()">Cancel</button><button id="send-invite" class="btn" onclick="submitInvite()">Send Invite</button></div>
+    </div>
+  </div>
+  <script>
+    const allMembers = [
+      { email: "maya@acme.co.uk", role: "Admin", status: "Active" },
+      { email: "liam@acme.co.uk", role: "Editor", status: "Active" },
+    ];
+    let visibleMembers = [...allMembers];
+    function showTab(tab) {
+      for (const n of ["overview", "team", "billing"]) {
+        document.getElementById(`view-${n}`).style.display = n === tab ? "block" : "none";
+        document.getElementById(`tab-${n}`).classList.toggle("active", n === tab);
+      }
+      if (tab === "team") renderMembers();
+    }
+    function openModal() { document.getElementById("modal-bg").style.display = "flex"; }
+    function closeModal() { document.getElementById("modal-bg").style.display = "none"; }
+    function submitInvite() {
+      const email = document.getElementById("invite-email").value.trim();
+      const role = document.getElementById("invite-role").value;
+      if (!email) return;
+      const filter = document.getElementById("role-filter").value;
+      if (filter === "All") { allMembers.push({ email, role, status: "Invited" }); }
+      else { visibleMembers.push({ email, role, status: "Invited" }); }
+      document.getElementById("invite-email").value = "";
+      closeModal();
+      const t = document.getElementById("toast");
+      t.textContent = `Invitation sent to ${email}`;
+      t.style.display = "block";
+      renderMembers();
+    }
+    function renderMembers() {
+      const filter = document.getElementById("role-filter").value;
+      visibleMembers = filter === "All" ? [...allMembers] : allMembers.filter((m) => m.role === filter);
+      document.getElementById("member-rows").innerHTML = visibleMembers.map((m) => `<tr><td>${m.email}</td><td>${m.role}</td><td>${m.status}</td></tr>`).join("");
+    }
+  </script>
+</body></html>

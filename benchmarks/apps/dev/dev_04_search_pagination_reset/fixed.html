@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8" /><title>TicketDesk — Issues</title>
+<style>
+  body { font-family: -apple-system, sans-serif; background: #f8fafc; margin: 0; padding: 28px; color: #0f172a; }
+  .card { max-width: 780px; margin: 0 auto; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 22px; }
+  .bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; }
+  input { flex: 1; padding: 9px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid #f1f5f9; font-size: 14px; }
+  .pager { display: flex; justify-content: space-between; align-items: center; margin-top: 16px; }
+  button { padding: 7px 14px; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff; cursor: pointer; font-weight: 600; }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  .empty { text-align: center; color: #64748b; padding: 24px; }
+</style></head>
+<body>
+  <div class="card">
+    <h1>Support Tickets</h1>
+    <div class="bar"><input id="search-box" placeholder="Search tickets..." oninput="onSearch()" /></div>
+    <table><thead><tr><th>ID</th><th>Title</th><th>Priority</th></tr></thead><tbody id="ticket-rows"></tbody></table>
+    <div class="pager">
+      <button id="prev-page" onclick="changePage(-1)">Previous</button>
+      <span id="page-info">Page 1 of 2</span>
+      <button id="next-page" onclick="changePage(1)">Next</button>
+    </div>
+  </div>
+  <script>
+    const tickets = [
+      { id: "TK-101", title: "Payment webhook retry timeout", priority: "High" },
+      { id: "TK-102", title: "CSV export missing header row", priority: "Medium" },
+      { id: "TK-103", title: "Dark mode sidebar contrast", priority: "Low" },
+      { id: "TK-104", title: "Email digest schedule drift", priority: "Medium" },
+      { id: "TK-105", title: "Avatar crop stretches portrait", priority: "Low" },
+      { id: "TK-106", title: "Webhook signature docs typo", priority: "Low" },
+    ];
+    const PAGE_SIZE = 3;
+    let currentPage = 1;
+    let query = "";
+    function onSearch() { query = document.getElementById("search-box").value.trim().toLowerCase(); currentPage = 1; render(); }
+    function changePage(delta) { currentPage = Math.max(1, currentPage + delta); render(); }
+    function render() {
+      const filtered = tickets.filter((t) => t.title.toLowerCase().includes(query) || t.id.toLowerCase().includes(query));
+      const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+      const start = (currentPage - 1) * PAGE_SIZE;
+      const slice = filtered.slice(start, start + PAGE_SIZE);
+      const tbody = document.getElementById("ticket-rows");
+      tbody.innerHTML = slice.length === 0
+        ? `<tr><td colspan="3" class="empty">No tickets to display on this page.</td></tr>`
+        : slice.map((t) => `<tr><td>${t.id}</td><td>${t.title}</td><td>${t.priority}</td></tr>`).join("");
+      document.getElementById("page-info").textContent = `Page ${currentPage} of ${totalPages} (${filtered.length} matching)`;
+      document.getElementById("prev-page").disabled = currentPage <= 1;
+      document.getElementById("next-page").disabled = currentPage >= totalPages;
+    }
+    render();
+  </script>
+</body></html>

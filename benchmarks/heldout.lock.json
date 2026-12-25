@@ -1,0 +1,24 @@
+{
+  "caseCount": 6,
+  "bundleSha256": "b141d12e253bb140ada54143e329b05264ce719ed52c5ab3f03bda436b46fd49",
+  "files": {
+    "benchmarks/videos/heldout/ho_01_invoice_vat_stale.mp4": "ab3b4338288092f7992160bfeb5ab181adf8b932e2a0dc48944343c0540f70fa",
+    "benchmarks/apps/heldout/ho_01_invoice_vat_stale/broken.html": "03494bd1e179db8c03e2a4d5af9c207a7c5eeea5986523859f4492b2d01565bf",
+    "benchmarks/apps/heldout/ho_01_invoice_vat_stale/fixed.html": "016e78682daacbcf5f534ce006d47aceddd503a074fa6c6eb6ac10189e8303c1",
+    "benchmarks/videos/heldout/ho_02_tab_checkbox_reset.mp4": "099fbebd01e6d4c17e8955b36a4057a3839f2300568a0e3ea23df83854a4a86c",
+    "benchmarks/apps/heldout/ho_02_tab_checkbox_reset/broken.html": "58f49497804bef96b7bd560a152bb8962bdf2867bf794f016b9daeb00637fe97",
+    "benchmarks/apps/heldout/ho_02_tab_checkbox_reset/fixed.html": "13e5e46f538af0e96bf88c446fa4c8ef0197d0d98b88f9ae2d2622a0072e499e",
+    "benchmarks/videos/heldout/ho_03_sticky_bar_blocks_revoke.mp4": "f611f1f04d3e60689ff22205285c284a4e0e178fe133fbb220cac7d81a3507bc",
+    "benchmarks/apps/heldout/ho_03_sticky_bar_blocks_revoke/broken.html": "9a5a67932136b76551c82871af2f88406aae10c193cd3f02dc1b10fbde81f208",
+    "benchmarks/apps/heldout/ho_03_sticky_bar_blocks_revoke/fixed.html": "ff402dcca21a7dd8d3466692a04d6cae107448d3b22f729a1051d3c0f14442fc",
+    "benchmarks/videos/heldout/ho_04_lexicographic_price_sort.mp4": "56b28ebae0eef4203dc1bc62086a672a214b59e18d8e9fc9fc753c499c969d62",
+    "benchmarks/apps/heldout/ho_04_lexicographic_price_sort/broken.html": "d6f3a8d7e35b18e41b0cd5153d16e87d6daf84b07896f0be36f858ba5adca97c",
+    "benchmarks/apps/heldout/ho_04_lexicographic_price_sort/fixed.html": "87015ccd07be3d82b4e64feaa8cb9d5fa96df7357458ecb148bd32fddf5e83c2",
+    "benchmarks/videos/heldout/ho_05_control_working_tasks.mp4": "4ca54898a38ab9996f3db8dd7bfab19ad2f2a3b12e9758dcd38a2fc32fe78e1b",
+    "benchmarks/apps/heldout/ho_05_control_working_tasks/broken.html": "06b356359d4908c8de550b05ec873484b3c976d0082f37bf5c786da8bc330f47",
+    "benchmarks/apps/heldout/ho_05_control_working_tasks/fixed.html": "06b356359d4908c8de550b05ec873484b3c976d0082f37bf5c786da8bc330f47",
+    "benchmarks/videos/heldout/ho_06_control_admin_auth.mp4": "174e14c9994efb3b22466c81c361f05d39d031379913768e047cca625818a52e",
+    "benchmarks/apps/heldout/ho_06_control_admin_auth/broken.html": "ee80846e843be9b95340272eb6a6630183018bdc0462fc9973aa57250b40647d",
+    "benchmarks/apps/heldout/ho_06_control_admin_auth/fixed.html": "ee80846e843be9b95340272eb6a6630183018bdc0462fc9973aa57250b40647d"
+  }
+}

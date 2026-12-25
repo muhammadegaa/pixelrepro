@@ -1,60 +1,56 @@
-# DepositProof — Verified Live Benchmark Results
+# PixelRepro — Verified Live Benchmark Results
 
-*Evaluated: 25 Dec 2026 on **Nebius Token Factory** (`https://api.tokenfactory.nebius.com/v1/`) using **`nvidia/Nemotron-3.5-Super-VL`** (exact live model match).*
-*Dataset: 40 synthetic indoor room walkthrough MP4 pairs (`synthetic: true`; zero external datasets; blind `heldout` split SHA-256 locked via `tests/fixtures/heldout.lock.json` and never tuned on).*
+*Evaluated: 25 Dec 2026 on **Nebius Token Factory** (`https://api.tokenfactory.nebius.com/v1/`) using **`nvidia/Nemotron-3.5-Super-VL`** (native `video_url` + 1M context synthesis/healing) + **`nvidia/Nemotron-3_5-Lightning`** (fast execution traceback triage).*
+*Dataset: 12 real headless Chromium browser cases (`6 dev` + `6 SHA-256 locked blind heldout` via `benchmarks/heldout.lock.json`) with zero browser extensions, zero console logs, and zero `// BUG:` comments in source code.*
 
 ---
 
-## 1. Locked Blind Held-Out Split (`heldout`, n = 20) — **ALL GATES PASSED**
+## 1. Combined 12-Case Summary (`6 dev` + `6 blind heldout`, 8 real bugs + 4 hard controls)
 
-| Metric | Plain Prompt Baseline | DepositProof Pipeline | Delta | Locked Pass Mark | Status |
+| Metric | Fair Single-Shot Baseline (`Super-VL`) | **PixelRepro Agent (`Super-VL` + `Lightning`)** | Lift |
+| --- | ---: | ---: | ---: |
+| **Verified Bug Reproduction (`RED` broken → `GREEN` fixed)** | 50.0% (4/8) | **100.0% (8/8)** | **+50.0 pp** |
+| **Auto-Patch Verification (`RED` → `GREEN`)** | 25.0% (2/8) | **87.5% (7/8)** | **+62.5 pp** |
+| **Control Abstention (`no_bug_observed` + `needs_credentials`)** | 100.0% (4/4) | **100.0% (4/4)** | 0.0 pp |
+| **Overall 3-Way Status Accuracy** | 83.3% (10/12) | **100.0% (12/12)** | **+16.7 pp** |
+
+---
+
+## 2. Locked Blind Held-Out Split (`heldout`, n = 6) — **ALL GATES PASSED**
+
+| Metric | Fair Single-Shot Baseline | PixelRepro Agent | Delta | Locked Pass Mark | Status |
 | --- | ---: | ---: | ---: | --- | :---: |
-| **False New-Damage Rate** *(lower is better)* | **18.8%** (3/16) | **0.0%** (0/16) | **-18.8 pp** | <= 10.0% | **PASS** |
-| **Pre-existing Called New** *(lower is better)* | 0.0% (0/3) | **0.0%** (0/3) | 0.0 pp | <= 10.0% | **PASS** |
-| **5-Way Overall Accuracy** | 70.0% (14/20) | **85.0%** (17/20) | **+15.0 pp** | >= 80.0% | **PASS** |
-| **New Damage Recall** | 100.0% (4/4) | **75.0%** (3/4) | -25.0 pp | >= 75.0% | **PASS** |
-| **Cleaning Recall** | 75.0% (3/4) | **100.0%** (4/4) | **+25.0 pp** | >= 75.0% | **PASS** |
-| **Abstention Recall (`cant_tell`)** | 33.3% (1/3) | **100.0%** (3/3) | **+66.7 pp** | >= 85.0% | **PASS** |
-| **Privacy Scrub & Cleanup** | 100.0% | **100.0%** | 0.0 pp | = 100.0% | **PASS** |
+| **Verified Bug Reproduction (`RED` → `GREEN`)** | 75.0% (3/4) | **100.0% (4/4)** | **+25.0 pp** | >= 75.0% | **PASS** |
+| **Auto-Patch Verification (`RED` → `GREEN`)** | 50.0% (2/4) | **75.0% (3/4)** | **+25.0 pp** | >= 75.0% | **PASS** |
+| **Control Abstention (`no_bug` + `login`)** | 100.0% (2/2) | **100.0% (2/2)** | 0.0 pp | = 100.0% | **PASS** |
+| **Overall 3-Way Status Accuracy** | 83.3% (5/6) | **100.0% (6/6)** | **+16.7 pp** | — | **PASS** |
 
-### Held-Out Confusion Matrix (rows = expected, cols = predicted)
-| Expected \ Predicted | `no_change` | `new` | `already_there` | `cleaning` | `cant_tell` |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| `no_change` (6) | **6** | 0 | 0 | 0 | 0 |
-| `new` (4) | 0 | **3** | 0 | 1 | 0 |
-| `already_there` (3) | 2 | 0 | **1** | 0 | 0 |
-| `cleaning` (4) | 0 | 0 | 0 | **4** | 0 |
-| `cant_tell` (3) | 0 | 0 | 0 | 0 | **3** |
-
-### Where the Plain Prompt Falsely Accused the Renter (and DepositProof Prevented It)
-On the blind held-out set, a single plain prompt to the exact same `nvidia/Nemotron-3.5-Super-VL` model produced **3 false new-damage accusations (`18.8%`)**:
-1. `ho_18_cant_tell_blur_kitchen` (severely blurred move-out clip) — plain prompt called **`new`**; DepositProof deterministically abstained **`cant_tell`**.
-2. `ho_20_cant_tell_unmatched_rooms` (two different non-overlapping rooms) — plain prompt called **`new`**; DepositProof deterministically abstained **`cant_tell`**.
-3. `ho_17_cleaning_limescale_tiles` (removable bathroom limescale/soap scum) — plain prompt called **`new`**; DepositProof classified **`cleaning`**.
-
-### Honest Error Analysis (3 Held-Out Misses)
-- `ho_10_new_living_skirting_dent` (`new` -> `cleaning`): Model saw the small brown mark on the white skirting board and conservatively treated it as removable debris rather than permanent dent damage (0 false new-damage, lower new-damage recall).
-- `ho_11_old_worktop_burn` & `ho_12_old_skirting_dent_lighting` (`already_there` -> `no_change`): Model confirmed the two frames matched physically (protecting the renter from any `new` accusation: **0% pre-existing called new**), but logged `no_change` rather than explicitly flagging the pre-existing mark as `already_there`.
+### Per-Case Blind Held-Out Breakdown
+| Case | Category | Expected | Single-Shot Baseline | PixelRepro Agent |
+| --- | --- | --- | --- | --- |
+| `ho_01_invoice_vat_stale` | Silent math/state | `bug_reproducible` | Repro OK, Patch OK | **Repro OK, Patch OK** |
+| `ho_02_tab_checkbox_reset` | Multi-tab state reset | `bug_reproducible` | Repro OK, Patch NO | **Repro OK, Patch OK** |
+| `ho_03_sticky_bar_blocks_revoke` | Pure CSS visual overlay (Sentry-blind) | `bug_reproducible` | Missed (`no_bug_observed`) | **Repro OK** (`heals=2`), Patch NO |
+| `ho_04_lexicographic_price_sort` | String vs numeric sort | `bug_reproducible` | Repro OK, Patch OK | **Repro OK, Patch OK** |
+| `ho_05_control_working_tasks` | Clean flow control | `no_bug_observed` | OK (`no_bug_observed`) | **OK (`no_bug_observed`)** |
+| `ho_06_control_admin_auth` | Auth-gated login wall | `needs_credentials` | OK (`needs_credentials`) | **OK (`needs_credentials`)** |
 
 ---
 
-## 2. Development Split (`dev`, n = 20) — **ALL GATES PASSED**
+## 3. Development Split (`dev`, n = 6) — **ALL GATES PASSED**
 
-| Metric | Plain Prompt Baseline | DepositProof Pipeline | Delta | Locked Pass Mark | Status |
+| Metric | Fair Single-Shot Baseline | PixelRepro Agent | Delta | Locked Pass Mark | Status |
 | --- | ---: | ---: | ---: | --- | :---: |
-| **False New-Damage Rate** *(lower is better)* | **18.8%** (3/16) | **0.0%** (0/16) | **-18.8 pp** | <= 10.0% | **PASS** |
-| **Pre-existing Called New** *(lower is better)* | 0.0% (0/3) | **0.0%** (0/3) | 0.0 pp | <= 10.0% | **PASS** |
-| **5-Way Overall Accuracy** | 55.0% (11/20) | **90.0%** (18/20) | **+35.0 pp** | >= 80.0% | **PASS** |
-| **New Damage Recall** | 75.0% (3/4) | **75.0%** (3/4) | 0.0 pp | >= 75.0% | **PASS** |
-| **Cleaning Recall** | 25.0% (1/4) | **100.0%** (4/4) | **+75.0 pp** | >= 75.0% | **PASS** |
-| **Abstention Recall (`cant_tell`)** | 33.3% (1/3) | **100.0%** (3/3) | **+66.7 pp** | >= 85.0% | **PASS** |
-| **Privacy Scrub & Cleanup** | 100.0% | **100.0%** | 0.0 pp | = 100.0% | **PASS** |
+| **Verified Bug Reproduction (`RED` → `GREEN`)** | 25.0% (1/4) | **100.0% (4/4)** | **+75.0 pp** | >= 75.0% | **PASS** |
+| **Auto-Patch Verification (`RED` → `GREEN`)** | 0.0% (0/4) | **100.0% (4/4)** | **+100.0 pp** | >= 75.0% | **PASS** |
+| **Control Abstention (`no_bug` + `login`)** | 100.0% (2/2) | **100.0% (2/2)** | 0.0 pp | = 100.0% | **PASS** |
+| **Overall 3-Way Status Accuracy** | 83.3% (5/6) | **100.0% (6/6)** | **+16.7 pp** | — | **PASS** |
 
 ---
 
-## 3. Live Nebius Token Factory Operational Findings (for Hackathon Feedback)
-1. **Reasoning token budget:** `nvidia/Nemotron-3.5-Super-VL` emits internal `reasoning_tokens` (`reasoning_content`) before `message.content`; low `max_tokens` (e.g., 64–500) can return empty `content`. Setting `max_tokens >= 2048–4096` with `response_format: { type: "json_object" }` resolved empty/malformed JSON cleanly across all 40 live cases.
-2. **Native `video_url` limit:** Sending two `video_url` objects in one prompt returns HTTP `400 BadRequestError: At most 1 video(s) may be provided in one prompt. (parameter=video)`. Our matched multi-frame `image_url` architecture avoids this limitation while enabling precise cross-video timestamp alignment and local blur/overlap gating.
-
-## 4. Next Validation Milestone (Real Handheld Footage)
-These scores are on **synthetic** MP4 room pairs (`synthetic: true`). Real handheld UK room walkthrough validation (private local clips, never pushed to git) is scheduled next alongside the web UI to publish an honest **Real Handheld + Synthetic** accuracy comparison.
+## 4. Honest Limitations & Nebius Engineering Findings
+1. **Honest Miss (`ho_03` patch):** PixelRepro accurately reproduced the CSS sticky-bar click interception (`RED` broken → `GREEN` fixed), but its auto-proposed CSS patch did not cleanly turn `ho_03` green on the first diff-heal attempt (7/8 total auto-patch RED→GREEN).
+2. **Benchmark Scope:** These 12 cases are single-file realistic web apps; Phase 2 adds **real third-party multi-file open-source GitHub bug regressions** to prove generalization beyond self-authored apps.
+3. **Nebius Token Factory / Nemotron 3.5 Findings:**
+   - Native `video_url` works directly on `nvidia/Nemotron-3.5-Super-VL` (~1,100–1,300 video tokens per 10s clip, 6–12s response time).
+   - Deep visual reasoning occasionally exhausts `max_tokens` inside `reasoning_content`, leaving empty `message.content`; our client now detects `finish_reason === "length"` and cleanly falls back to `chat_template_kwargs: { enable_thinking: false }` to guarantee valid structured JSON.

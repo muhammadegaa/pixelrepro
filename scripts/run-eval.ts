@@ -1,68 +1,123 @@
 #!/usr/bin/env node
 /**
- * Step 4 Live Evaluation Runner (scripts/run-eval.ts)
+ * Live Head-to-Head Benchmark Runner (scripts/run-eval.ts)
  *
- * Runs BOTH the full DepositProof pipeline AND the single plain-prompt baseline
- * against NVIDIA Nemotron 3.5 Super VL on Nebius Token Factory, saves raw results,
- * and scores both against locked pass marks in PLAN.md.
- *
- * Usage:
- *   node scripts/run-eval.ts --split dev
- *   node scripts/run-eval.ts --split heldout
+ * Runs BOTH:
+ * - PixelRepro 5-Stage Agent (Super-VL + Lightning + Live DOM + Self-Healing + Auto-Patch)
+ * - Fair Single-Shot Baseline (Super-VL only, no DOM grounding, no self-healing)
+ * and objectively executes BOTH generated Playwright tests in real headless Chromium
+ * against BROKEN vs FIXED builds!
  */
 
 import fs from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import {
-  formatMarkdownReport,
-  scorePredictions,
-  type ManifestFile,
-  type PredictionFile,
-  type PredictionRecord,
+  formatEvalMarkdown,
+  scoreEvalResults,
+  type BenchmarkCase,
+  type BenchmarkManifest,
+  type CaseEvalRecord,
+  type EvalResultFile,
 } from "../eval/score.ts";
-import { runPlainPromptBaseline } from "../src/pipeline/baseline.ts";
-import { MissingNebiusApiKeyError, NebiusClient } from "../src/pipeline/nebius-client.ts";
-import { runDepositProofPipeline } from "../src/pipeline/orchestrator.ts";
-import type { ComparisonReport } from "../src/pipeline/types.ts";
+import { runSingleShotBaseline } from "../src/agent/baseline.ts";
+import {
+  executePlaywrightScript,
+  runPixelReproPipeline,
+  verifyPatchRedToGreen,
+} from "../src/agent/pipeline.ts";
+import { MissingNebiusApiKeyError, NebiusClient } from "../src/nebius/client.ts";
+import type { ReproReport } from "../src/types.ts";
+import { cleanupTempWorkDir, createTempWorkDir } from "../src/video/normalize.ts";
 
 const ROOT = process.cwd();
 const splitIdx = process.argv.indexOf("--split");
 const split = (splitIdx >= 0 ? process.argv[splitIdx + 1] : "dev") as "dev" | "heldout";
 if (split !== "dev" && split !== "heldout") {
-  console.error("Usage: node scripts/run-eval.ts --split dev|heldout");
+  console.error("Usage: node scripts/run-eval.ts --split dev|heldout [--concurrency 3]");
   process.exit(1);
 }
+const concIdx = process.argv.indexOf("--concurrency");
+const concurrency = Math.max(1, Math.min(6, concIdx >= 0 ? Number(process.argv[concIdx + 1]) || 3 : 3));
 
-function toPredictionRecord(caseId: string, report: ComparisonReport): PredictionRecord {
-  const topPair = report.matchedPairs[0];
-  return {
-    caseId,
-    predictedLabel: report.overallLabel ?? "cant_tell",
-    disclaimerPresent: Boolean(report.disclaimer && report.disclaimer.length > 10),
-    privacyAudit: {
-      metadataStripped: report.privacyAudit.metadataStripped,
-      uploadsDeleted: report.privacyAudit.uploadsDeleted,
-      locationTagsAfter: report.privacyAudit.locationTagsAfter.length,
-    },
-    moveInTimestampSec: topPair?.moveInTimestampSec ?? null,
-    moveOutTimestampSec: topPair?.moveOutTimestampSec ?? null,
-    rationale: report.findings.map((f) => `${f.label}: ${f.summary}`).join(" | "),
-  };
+async function evaluateReportObjectively(tc: BenchmarkCase, report: ReproReport): Promise<CaseEvalRecord> {
+  const brokenUrl = pathToFileURL(path.join(ROOT, tc.brokenSourcePath)).href;
+  const fixedUrl = pathToFileURL(path.join(ROOT, tc.fixedSourcePath)).href;
+
+  if (tc.expectedStatus !== "bug_reproducible" || report.status !== "bug_reproducible" || !report.playwrightScript.trim()) {
+    return {
+      caseId: tc.id,
+      expectedStatus: tc.expectedStatus,
+      predictedStatus: report.status,
+      brokenExitCode: null,
+      fixedExitCode: null,
+      verifiedReproduction: false,
+      autoPatchRedToGreen: false,
+      selfHealAttempts: report.selfHealHistory.length,
+      selfHealSavedCase: report.selfHealSavedCase,
+      apiCalls: report.apiCalls,
+      totalTokens: report.tokenUsage.totalTokens,
+      latencyMs: report.latencyMs,
+    };
+  }
+
+  const tmp = createTempWorkDir("pixelrepro-eval-");
+  try {
+    const scriptPath = path.join(tmp, `${tc.id}.py`);
+    fs.writeFileSync(scriptPath, report.playwrightScript, "utf8");
+    const [brokenRun, fixedRun] = await Promise.all([
+      executePlaywrightScript(scriptPath, brokenUrl, 25),
+      executePlaywrightScript(scriptPath, fixedUrl, 25),
+    ]);
+
+    const verifiedReproduction = brokenRun.exitCode !== 0 && fixedRun.exitCode === 0;
+    let autoPatchRedToGreen = Boolean(report.patchVerification?.verifiedRedToGreen);
+
+    // For baseline (which doesn't run Stage 5 itself), objectively test its proposed patch too so comparison is 100% fair!
+    if (report.mode === "single_shot_baseline" && verifiedReproduction && report.proposedPatch?.search) {
+      const pv = await verifyPatchRedToGreen(
+        path.join(ROOT, tc.brokenSourcePath),
+        report.proposedPatch,
+        scriptPath,
+        path.join(tmp, "patched"),
+        25,
+      );
+      autoPatchRedToGreen = pv.verifiedRedToGreen;
+    }
+
+    return {
+      caseId: tc.id,
+      expectedStatus: tc.expectedStatus,
+      predictedStatus: report.status,
+      brokenExitCode: brokenRun.exitCode,
+      fixedExitCode: fixedRun.exitCode,
+      verifiedReproduction,
+      autoPatchRedToGreen,
+      selfHealAttempts: report.selfHealHistory.length,
+      selfHealSavedCase: report.selfHealSavedCase,
+      apiCalls: report.apiCalls,
+      totalTokens: report.tokenUsage.totalTokens,
+      latencyMs: report.latencyMs,
+      errorSnippet:
+        fixedRun.exitCode !== 0
+          ? `fixed_err: ${fixedRun.stderr.trim().split("\n").slice(-1)[0] ?? ""}`
+          : brokenRun.exitCode === 0
+            ? "broken_passed_without_catching_bug"
+            : undefined,
+    };
+  } finally {
+    cleanupTempWorkDir(tmp);
+  }
 }
 
 async function main() {
   let client: NebiusClient;
   try {
     client = new NebiusClient();
-    const resolution = await client.resolveLiveModelId();
-    if (!resolution.resolvedId) {
-      console.error(
-        `Configured model "${client.modelId}" not found on Nebius Token Factory. Run "npm run nebius:check" to inspect available models.`,
-      );
+    const res = await client.resolveLiveModels();
+    if (!res.vlModel || !res.fastModel) {
+      console.error(`Missing required live Nebius models (VL=${res.vlModel}, Fast=${res.fastModel}).`);
       process.exit(2);
-    }
-    if (resolution.matchType !== "exact") {
-      console.log(`Auto-resolved Nebius model ID -> ${resolution.resolvedId} (${resolution.matchType})`);
     }
   } catch (err) {
     if (err instanceof MissingNebiusApiKeyError) {
@@ -72,83 +127,112 @@ async function main() {
     throw err;
   }
 
-  const limitIdx = process.argv.indexOf("--limit");
-  const limit = limitIdx >= 0 ? Number(process.argv[limitIdx + 1]) : undefined;
-  const concIdx = process.argv.indexOf("--concurrency");
-  const concurrency = Math.max(1, Math.min(8, concIdx >= 0 ? Number(process.argv[concIdx + 1]) || 4 : 4));
-  const includeNativeVideo = process.argv.includes("--native-video");
-
   const manifest = JSON.parse(
-    fs.readFileSync(path.join(ROOT, "tests/fixtures/manifest.json"), "utf8"),
-  ) as ManifestFile;
-  const allSplitCases = manifest.cases.filter((c) => c.split === split);
-  const cases = limit && Number.isFinite(limit) && limit > 0 ? allSplitCases.slice(0, limit) : allSplitCases;
+    fs.readFileSync(path.join(ROOT, "benchmarks/manifest.json"), "utf8"),
+  ) as BenchmarkManifest;
+  const cases = manifest.cases.filter((c) => c.split === split);
 
   const outDir = path.join(ROOT, "eval/results");
   fs.mkdirSync(outDir, { recursive: true });
 
-  const pipelinePreds: PredictionRecord[] = new Array(cases.length);
-  const baselinePreds: PredictionRecord[] = new Array(cases.length);
-  const rawReports: Record<string, { pipeline: ComparisonReport; baseline: ComparisonReport }> = {};
+  const agentRecords: CaseEvalRecord[] = new Array(cases.length);
+  const baseRecords: CaseEvalRecord[] = new Array(cases.length);
+  const rawReports: Record<string, { agent: ReproReport; baseline: ReproReport }> = {};
 
-  console.log(
-    `Starting LIVE evaluation on ${cases.length} ${split} cases (concurrency=${concurrency}, nativeVideo=${includeNativeVideo}) using ${client.modelId}...`,
-  );
+  console.log(`Running LIVE PixelRepro vs Single-Shot Baseline on ${cases.length} ${split} cases (concurrency=${concurrency})...`);
+  console.log(`  VL=${client.vlModelId} | Fast=${client.fastModelId}`);
 
   let nextIdx = 0;
-  let completed = 0;
+  let done = 0;
   async function worker() {
     while (true) {
       const idx = nextIdx++;
       if (idx >= cases.length) return;
       const tc = cases[idx];
-      const inPath = path.join(ROOT, tc.moveInVideo);
-      const outPath = path.join(ROOT, tc.moveOutVideo);
+      const videoPath = path.join(ROOT, tc.videoPath);
+      const sourcePath = path.join(ROOT, tc.brokenSourcePath);
+      const targetUrl = pathToFileURL(sourcePath).href;
 
-      const [pipeReport, baseReport] = await Promise.all([
-        runDepositProofPipeline(inPath, outPath, { nebiusClient: client, includeNativeVideo }),
-        runPlainPromptBaseline(inPath, outPath, client),
+      const runSafe = async <T>(fn: () => Promise<T>, label: string): Promise<T | null> => {
+        try {
+          return await fn();
+        } catch (err) {
+          console.error(`  [ERR ${tc.id} ${label}]: ${err instanceof Error ? err.message : String(err)}`);
+          return null;
+        }
+      };
+
+      const [agentReport, baseReport] = await Promise.all([
+        runSafe(() => runPixelReproPipeline({ videoPath, targetUrl, sourcePath, nebiusClient: client }), "agent"),
+        runSafe(() => runSingleShotBaseline({ videoPath, sourcePath, nebiusClient: client }), "baseline"),
       ]);
 
-      pipelinePreds[idx] = toPredictionRecord(tc.id, pipeReport);
-      baselinePreds[idx] = toPredictionRecord(tc.id, baseReport);
-      rawReports[tc.id] = { pipeline: pipeReport, baseline: baseReport };
-      completed++;
-      console.log(
-        `  [${completed}/${cases.length}] ${tc.id} (expected=${tc.expectedLabel}) -> pipeline=${pipeReport.overallLabel} | baseline=${baseReport.overallLabel}`,
-      );
+      const fallbackRecord = (modeErr: string): CaseEvalRecord => ({
+        caseId: tc.id,
+        expectedStatus: tc.expectedStatus,
+        predictedStatus: "no_bug_observed",
+        brokenExitCode: null,
+        fixedExitCode: null,
+        verifiedReproduction: false,
+        autoPatchRedToGreen: false,
+        selfHealAttempts: 0,
+        selfHealSavedCase: false,
+        apiCalls: 0,
+        totalTokens: 0,
+        latencyMs: 0,
+        errorSnippet: modeErr,
+      });
+
+      const [agentRec, baseRec] = await Promise.all([
+        agentReport ? evaluateReportObjectively(tc, agentReport) : Promise.resolve(fallbackRecord("agent_runtime_error")),
+        baseReport ? evaluateReportObjectively(tc, baseReport) : Promise.resolve(fallbackRecord("baseline_runtime_error")),
+      ]);
+
+      agentRecords[idx] = agentRec;
+      baseRecords[idx] = baseRec;
+      if (agentReport && baseReport) {
+        rawReports[tc.id] = { agent: agentReport, baseline: baseReport };
+      }
+      done++;
+
+      const fmt = (r: CaseEvalRecord) =>
+        tc.expectedStatus === "bug_reproducible"
+          ? `${r.predictedStatus}(repro=${r.verifiedReproduction ? "OK" : "NO"},patch=${r.autoPatchRedToGreen ? "OK" : "NO"},heals=${r.selfHealAttempts})`
+          : `${r.predictedStatus}(${r.predictedStatus === tc.expectedStatus ? "OK" : "WRONG"})`;
+
+      console.log(`  [${done}/${cases.length}] ${tc.id} -> agent=${fmt(agentRec)} | base=${fmt(baseRec)}`);
     }
   }
 
   await Promise.all(Array.from({ length: Math.min(concurrency, cases.length) }, () => worker()));
 
-  const timestamp = new Date().toISOString();
-  const pipelineFile: PredictionFile = {
-    runType: "pipeline",
-    modelId: client.modelId,
+  const ts = new Date().toISOString();
+  const agentFile: EvalResultFile = {
+    runType: "pixelrepro_agent",
     split,
-    generatedAt: timestamp,
-    predictions: pipelinePreds,
+    models: { vlModel: client.vlModelId, fastModel: client.fastModelId },
+    generatedAt: ts,
+    records: agentRecords,
   };
-  const baselineFile: PredictionFile = {
-    runType: "baseline",
-    modelId: client.modelId,
+  const baseFile: EvalResultFile = {
+    runType: "single_shot_baseline",
     split,
-    generatedAt: timestamp,
-    predictions: baselinePreds,
+    models: { vlModel: client.vlModelId },
+    generatedAt: ts,
+    records: baseRecords,
   };
 
-  fs.writeFileSync(path.join(outDir, `pipeline-${split}.json`), JSON.stringify(pipelineFile, null, 2));
-  fs.writeFileSync(path.join(outDir, `baseline-${split}.json`), JSON.stringify(baselineFile, null, 2));
+  fs.writeFileSync(path.join(outDir, `agent-${split}.json`), JSON.stringify(agentFile, null, 2));
+  fs.writeFileSync(path.join(outDir, `baseline-${split}.json`), JSON.stringify(baseFile, null, 2));
   fs.writeFileSync(path.join(outDir, `raw-${split}.json`), JSON.stringify(rawReports, null, 2));
 
-  const baselineSummary = scorePredictions(manifest, baselineFile, split);
-  const pipelineSummary = scorePredictions(manifest, pipelineFile, split, baselineSummary);
-  const md = formatMarkdownReport(pipelineSummary, baselineSummary);
+  const baseSummary = scoreEvalResults(manifest, baseFile, split);
+  const agentSummary = scoreEvalResults(manifest, agentFile, split, baseSummary);
+  const md = formatEvalMarkdown(agentSummary, baseSummary);
   fs.writeFileSync(path.join(outDir, `report-${split}.md`), md + "\n");
 
   console.log("\n" + md);
-  process.exit(pipelineSummary.allGatesPassed ? 0 : 2);
+  process.exit(agentSummary.allGatesPassed ? 0 : 2);
 }
 
 await main();
