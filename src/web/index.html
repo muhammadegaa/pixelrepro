@@ -4,178 +4,345 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>PixelRepro — Raw Bug Video to Verified Playwright Test &amp; Fix</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand">
-      <div class="logo-dot"></div>
-      <div>
-        <h1>PixelRepro</h1>
-        <p class="tagline">Zero-extension raw bug video &rarr; verified Playwright test &amp; RED&rarr;GREEN patch</p>
+  <header class="app-header">
+    <div class="header-left">
+      <a class="brand" href="/">
+        <svg class="brand-mark" width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <rect x="2" y="2" width="20" height="20" rx="5" fill="#18181b" stroke="rgba(255,255,255,0.18)" stroke-width="1.2"/>
+          <path d="M8 7.5L15.5 12L8 16.5V7.5Z" fill="#fafafa"/>
+          <circle cx="17.5" cy="6.5" r="2.2" fill="#10b981"/>
+        </svg>
+        <span class="brand-name">PixelRepro</span>
+      </a>
+      <span class="divider">/</span>
+      <span class="header-sub">Raw video &rarr; verified test &amp; fix</span>
+    </div>
+
+    <div class="header-center">
+      <div class="seg-control" role="tablist">
+        <button id="nav-workbench" class="seg-btn active" role="tab" aria-selected="true">Workbench</button>
+        <button id="nav-benchmarks" class="seg-btn" role="tab" aria-selected="false">
+          Benchmarks <span class="seg-metric">100%</span>
+        </button>
       </div>
     </div>
-    <div class="pills">
-      <span class="pill pill-nvidia">NVIDIA Nemotron 3.5 Super VL</span>
-      <span class="pill pill-fast">Nemotron 3.5 Lightning</span>
-      <span class="pill pill-nebius">Nebius Token Factory</span>
+
+    <div class="header-right">
+      <span class="stack-badge" title="Powered by NVIDIA Nemotron 3.5 Super VL + Lightning on Nebius Token Factory">
+        <span class="status-dot dot-emerald"></span>
+        Nemotron 3.5 &middot; Nebius
+      </span>
+      <button id="btn-open-upload" class="btn btn-primary btn-sm">
+        <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <path d="M8 3V13M3 8H13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+        New Video
+      </button>
     </div>
   </header>
 
-  <section class="bench-strip">
-    <div><strong>100% (8/8)</strong> Verified Bug Reproduction <em>(vs 50% single-shot baseline)</em></div>
-    <div><strong>87.5% (7/8)</strong> Auto-Patch RED&rarr;GREEN <em>(vs 25% baseline)</em></div>
-    <div><strong>100% (4/4)</strong> Login-Wall &amp; Clean-Flow Abstention</div>
-    <div><strong>Zero</strong> Extensions / SDKs / Console Logs Required</div>
-  </section>
-
-  <main class="container">
-    <aside class="sidebar">
-      <div class="mode-tabs">
-        <button id="tab-presets" class="mode-tab active">1-Click Real Bugs</button>
-        <button id="tab-upload" class="mode-tab">Upload Raw Video</button>
+  <!-- WORKBENCH VIEW -->
+  <div id="view-workbench" class="shell">
+    <aside class="rail">
+      <div class="rail-header">
+        <span class="rail-label">Bug Recordings</span>
+        <span id="preset-count" class="rail-count">7</span>
       </div>
-
-      <div id="pane-presets" class="pane">
-        <p class="hint">Pick any real recorded bug (including 11-file MIT <code>tastejs/todomvc</code>) and run live on Nebius Token Factory.</p>
-        <div id="preset-list" class="preset-list"></div>
-      </div>
-
-      <div id="pane-upload" class="pane hidden">
-        <p class="hint">Drop any plain <code>.mp4</code>/<code>.mov</code>/<code>.webm</code> screen recording + target URL or HTML file.</p>
-        <label class="field-label">Raw Bug Video (.mp4 / .mov / .webm)</label>
-        <input id="upload-video" type="file" accept="video/*" />
-        <label class="field-label">Bug Title (optional)</label>
-        <input id="upload-title" type="text" placeholder="e.g. Checkout button blocked by banner" />
-        <label class="field-label">Target Live URL (optional if source HTML provided)</label>
-        <input id="upload-url" type="text" placeholder="https://your-app.example.com" />
-        <label class="field-label">App Source Code (optional — enables root cause &amp; RED&rarr;GREEN auto-patch)</label>
-        <textarea id="upload-source" rows="7" placeholder="Paste index.html or component source..."></textarea>
-        <button id="btn-run-upload" class="btn-primary full">Run PixelRepro Live on Nebius</button>
+      <div id="preset-list" class="rail-list"></div>
+      <div class="rail-footer">
+        <div class="rail-footnote">Zero extensions &middot; Zero SDKs &middot; Zero console logs. Plain <code>.mp4</code> pixels only.</div>
       </div>
     </aside>
 
-    <section class="workspace">
-      <div id="selected-banner" class="selected-banner hidden">
-        <div>
-          <span id="sel-badge" class="tag"></span>
-          <h2 id="sel-title"></h2>
-          <p id="sel-desc"></p>
+    <main class="stage">
+      <!-- Compact Case Header -->
+      <section class="case-bar">
+        <div class="case-title-wrap">
+          <div class="case-eyebrow">
+            <span id="sel-badge" class="eyebrow-tag"></span>
+            <span id="sel-repo" class="eyebrow-repo"></span>
+          </div>
+          <h1 id="sel-title" class="case-title">Loading cases&hellip;</h1>
+          <p id="sel-desc" class="case-desc"></p>
         </div>
-        <div class="banner-actions">
-          <button id="btn-load-cached" class="btn-secondary hidden">Load Verified OSS Proof</button>
-          <button id="btn-run-preset" class="btn-primary">Run Live on Nebius</button>
+
+        <div class="case-actions">
+          <button id="btn-load-cached" class="btn btn-ghost hidden">View Verified Run</button>
+          <button id="btn-run-preset" class="btn btn-primary">
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M4.5 3L13 8L4.5 13V3Z" fill="currentColor"/>
+            </svg>
+            Run Live on Nebius
+          </button>
         </div>
-      </div>
+      </section>
 
-      <div id="progress-panel" class="progress-panel hidden">
-        <div class="progress-head">
-          <span class="spinner"></span>
-          <strong id="progress-title">Running PixelRepro Pipeline on Nebius Token Factory...</strong>
+      <!-- Live Pipeline Progress Strip -->
+      <section id="progress-panel" class="progress-strip hidden">
+        <div class="progress-top">
+          <div class="progress-indicator">
+            <span class="pulse-ring"></span>
+            <strong id="progress-title">Executing pipeline on Nebius Token Factory&hellip;</strong>
+          </div>
+          <span class="mono-subtle">Live SSE stream</span>
         </div>
-        <ul id="progress-log" class="progress-log"></ul>
-      </div>
+        <ol id="progress-log" class="progress-steps"></ol>
+      </section>
 
-      <div id="error-banner" class="error-banner hidden"></div>
+      <div id="error-banner" class="alert-error hidden"></div>
 
-      <div id="preview-only" class="card">
-        <div class="card-head">
-          <h3>Raw Input Video Preview (Zero Extension / Zero Console Logs)</h3>
-          <span class="subtle">Select a preset on the left and click <strong>Run Live on Nebius</strong></span>
+      <!-- Preview State (before live run on uncached preset) -->
+      <section id="preview-only" class="surface preview-card hidden">
+        <div class="surface-bar">
+          <div class="surface-title">
+            <span class="status-dot dot-zinc"></span>
+            <span>Raw Input Screen Recording</span>
+          </div>
+          <span class="mono-subtle">Click <strong>Run Live on Nebius</strong> to reproduce &amp; auto-patch</span>
         </div>
-        <video id="preview-video" controls muted playsinline class="single-video"></video>
-      </div>
+        <div class="preview-body">
+          <video id="preview-video" controls muted playsinline class="preview-video"></video>
+        </div>
+      </section>
 
-      <div id="result-area" class="hidden">
-        <div class="verdict-bar">
-          <div class="verdict-left">
-            <span id="res-status-pill" class="verdict-pill"></span>
-            <div>
-              <h3 id="res-summary"></h3>
-              <p id="res-status-reason" class="subtle"></p>
+      <!-- VERIFIED RESULT STAGE (Hero Above the Fold) -->
+      <div id="result-area" class="result-stack hidden">
+        <!-- Synchronized 3-Stage Proof Theater (FIRST THING YOU SEE) -->
+        <section class="surface theater-surface">
+          <div class="surface-bar theater-bar">
+            <div class="theater-verdict">
+              <span id="res-status-pill" class="verdict-badge"></span>
+              <span id="res-summary" class="verdict-summary"></span>
+            </div>
+            <div class="theater-controls">
+              <div class="inline-stats">
+                <span class="stat-chip"><strong id="m-files">-</strong> files</span>
+                <span class="stat-chip"><strong id="m-time">-</strong></span>
+                <span class="stat-chip"><strong id="m-tokens">-</strong></span>
+              </div>
+              <button id="btn-sync-play" class="btn btn-secondary btn-sm">
+                <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M4 2.5L13.5 8L4 13.5V2.5Z" fill="currentColor"/>
+                </svg>
+                Play All Synced
+              </button>
             </div>
           </div>
-          <div class="metrics-row">
-            <div class="metric"><strong id="m-broken">-</strong><span>Broken Build</span></div>
-            <div class="metric"><strong id="m-fixed">-</strong><span>Auto-Patch Proof</span></div>
-            <div class="metric"><strong id="m-files">-</strong><span>Repo Files Read</span></div>
-            <div class="metric"><strong id="m-time">-</strong><span id="m-tokens">Tokens</span></div>
-          </div>
-        </div>
 
-        <section class="card theater-card">
-          <div class="card-head">
-            <h3>3-Panel Synchronized Proof Theater</h3>
-            <button id="btn-sync-play" class="btn-secondary small">Play All Synced</button>
-          </div>
           <div class="theater-grid">
-            <div class="vid-box">
-              <div class="vid-label label-raw">1. Raw Customer Bug Video</div>
-              <video id="vid-raw" controls muted playsinline></video>
+            <div class="video-pane pane-raw">
+              <div class="pane-head">
+                <span class="pane-step">01</span>
+                <span class="pane-name">Raw Video</span>
+                <span class="pane-tag tag-neutral">Input MP4</span>
+              </div>
+              <div class="video-frame">
+                <video id="vid-raw" controls muted playsinline></video>
+              </div>
             </div>
-            <div class="vid-box">
-              <div class="vid-label label-red">2. Live Chromium Repro (RED)</div>
-              <video id="vid-broken" controls muted playsinline></video>
-              <div id="vid-broken-empty" class="vid-empty hidden">No broken replay (abstained / not reproducible)</div>
+
+            <div class="video-pane pane-red">
+              <div class="pane-head">
+                <span class="pane-step">02</span>
+                <span class="pane-name">Chromium Repro</span>
+                <span id="tag-broken-state" class="pane-tag tag-rose">RED &middot; Fails</span>
+              </div>
+              <div class="video-frame">
+                <video id="vid-broken" controls muted playsinline></video>
+                <div id="vid-broken-empty" class="video-empty hidden">Abstained cleanly — no bogus failure forced</div>
+              </div>
             </div>
-            <div class="vid-box">
-              <div class="vid-label label-green">3. Live Patched Verify (GREEN)</div>
-              <video id="vid-fixed" controls muted playsinline></video>
-              <div id="vid-fixed-empty" class="vid-empty hidden">No patched replay available</div>
+
+            <div class="video-pane pane-green">
+              <div class="pane-head">
+                <span class="pane-step">03</span>
+                <span class="pane-name">Patched Verify</span>
+                <span id="tag-fixed-state" class="pane-tag tag-emerald">GREEN &middot; Passes</span>
+              </div>
+              <div class="video-frame">
+                <video id="vid-fixed" controls muted playsinline></video>
+                <div id="vid-fixed-empty" class="video-empty hidden">No code patch required for this case</div>
+              </div>
             </div>
           </div>
         </section>
 
-        <div class="two-col">
-          <section class="card">
-            <div class="card-head">
-              <h3>Observed Raw-Video Steps &amp; Root Cause</h3>
+        <!-- Clean Tabbed Engineering Inspector -->
+        <section class="surface inspector-surface">
+          <div class="inspector-tabs">
+            <div class="tab-group" role="tablist">
+              <button class="insp-tab active" data-tab="diff" role="tab">Patch &amp; Root Cause</button>
+              <button class="insp-tab" data-tab="test" role="tab">Playwright Test <span class="tab-ext">.py</span></button>
+              <button class="insp-tab" data-tab="trace" role="tab">Execution Trace <span id="tab-trace-count" class="tab-pill">0</span></button>
+              <button class="insp-tab" data-tab="issue" role="tab">GitHub Issue</button>
             </div>
-            <ol id="res-steps" class="steps-list"></ol>
-            <div id="res-root-cause-wrap" class="root-cause-box hidden">
-              <strong>Code Root Cause</strong>
-              <p id="res-root-cause"></p>
-            </div>
-          </section>
-
-          <section class="card">
-            <div class="card-head">
-              <h3>Minimal Auto-Verified Code Diff</h3>
-              <span id="patch-file-pill" class="tag"></span>
-            </div>
-            <p id="patch-explanation" class="subtle"></p>
-            <pre id="patch-diff" class="code-block diff-block"></pre>
-          </section>
-        </div>
-
-        <section class="card">
-          <div class="card-head">
-            <h3>Generated Runnable Playwright Test</h3>
-            <div class="btn-group">
-              <button id="btn-copy-script" class="btn-secondary small">Copy Test</button>
-              <a id="dl-script" class="btn-secondary small" download>Download .py</a>
-              <a id="dl-md" class="btn-secondary small" download>GitHub Issue .md</a>
-              <a id="dl-html" class="btn-primary small" download>HTML Evidence Pack</a>
+            <div class="export-actions">
+              <a id="dl-script" class="btn btn-ghost btn-sm" download>Download .py</a>
+              <a id="dl-md" class="btn btn-ghost btn-sm" download>Export .md</a>
+              <a id="dl-html" class="btn btn-secondary btn-sm" download>HTML Report</a>
             </div>
           </div>
-          <pre id="res-script" class="code-block"></pre>
-        </section>
 
-        <section class="card">
-          <div class="card-head">
-            <h3>Live Chromium Execution &amp; Self-Healing Log</h3>
-            <span class="subtle">Triaged by <code>nvidia/Nemotron-3_5-Lightning</code></span>
+          <!-- Tab 1: Diff & Root Cause -->
+          <div id="insp-diff" class="insp-pane">
+            <div class="diff-layout">
+              <div class="diff-col">
+                <div class="code-chrome">
+                  <span id="patch-file-pill" class="code-filename">controller.js</span>
+                  <span id="patch-status-tag" class="mono-subtle"></span>
+                </div>
+                <pre id="patch-diff" class="code-pre diff-pre"></pre>
+                <p id="patch-explanation" class="prose-note"></p>
+              </div>
+              <div class="diagnosis-col">
+                <div class="diag-block">
+                  <div class="diag-label">Root Cause Analysis</div>
+                  <p id="res-root-cause" class="diag-text"></p>
+                </div>
+                <div class="diag-block">
+                  <div class="diag-label">Steps Observed Directly From Raw Pixels</div>
+                  <ol id="res-steps" class="steps-timeline"></ol>
+                </div>
+              </div>
+            </div>
           </div>
-          <table class="exec-table">
-            <thead>
-              <tr><th>Run</th><th>Exit / Duration</th><th>Lightning Triage</th><th>Reason</th></tr>
-            </thead>
-            <tbody id="res-heal-rows"></tbody>
-          </table>
+
+          <!-- Tab 2: Playwright Test -->
+          <div id="insp-test" class="insp-pane hidden">
+            <div class="code-chrome">
+              <span class="code-filename">repro_test.py</span>
+              <button id="btn-copy-script" class="btn btn-ghost btn-xs">Copy Script</button>
+            </div>
+            <pre id="res-script" class="code-pre"></pre>
+          </div>
+
+          <!-- Tab 3: Live Chromium Execution & Lightning Triage -->
+          <div id="insp-trace" class="insp-pane hidden">
+            <div class="trace-meta">
+              <span>Status reasoning: <strong id="res-status-reason"></strong></span>
+              <span class="mono-subtle">Triaged by <code>nvidia/Nemotron-3_5-Lightning</code></span>
+            </div>
+            <table class="clean-table">
+              <thead>
+                <tr><th>Attempt</th><th>Exit &amp; Runtime</th><th>Lightning Verdict</th><th>Triage Details</th></tr>
+              </thead>
+              <tbody id="res-heal-rows"></tbody>
+            </table>
+          </div>
+
+          <!-- Tab 4: GitHub Issue Markdown -->
+          <div id="insp-issue" class="insp-pane hidden">
+            <div class="code-chrome">
+              <span class="code-filename">github-issue.md</span>
+              <button id="btn-copy-md" class="btn btn-ghost btn-xs">Copy Markdown</button>
+            </div>
+            <pre id="res-markdown" class="code-pre"></pre>
+          </div>
         </section>
       </div>
-    </section>
-  </main>
+    </main>
+  </div>
+
+  <!-- BENCHMARKS VIEW (Clean Dedicated Tab) -->
+  <section id="view-benchmarks" class="bench-view hidden">
+    <div class="bench-container">
+      <div class="bench-hero">
+        <span class="eyebrow-tag tag-emerald-soft">Verified Live on Nebius Token Factory</span>
+        <h2>Objective Head-to-Head Benchmark</h2>
+        <p>Evaluated on 12 real headless Chromium cases (6 dev + 6 SHA-256 locked blind held-out) plus real 11-file MIT <code>tastejs/todomvc</code> repositories. Zero extensions, zero console logs, zero bug comments.</p>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-num emerald">100%</div>
+          <div class="kpi-title">Verified Reproduction (8/8)</div>
+          <div class="kpi-delta">+50.0 pp vs 50% single-shot baseline</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-num emerald">87.5%</div>
+          <div class="kpi-title">Auto-Patch RED &rarr; GREEN (7/8)</div>
+          <div class="kpi-delta">+62.5 pp vs 25% single-shot baseline</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-num">100%</div>
+          <div class="kpi-title">Control Abstention (4/4)</div>
+          <div class="kpi-delta">Zero hallucinated bugs on clean/login clips</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-num">16.8s</div>
+          <div class="kpi-title">11-File TodoMVC RED &rarr; GREEN</div>
+          <div class="kpi-delta">Localized <code>controller.js</code> from 55 KB MP4</div>
+        </div>
+      </div>
+
+      <div class="surface bench-table-card">
+        <div class="surface-bar">
+          <span class="surface-title">Locked Blind Held-Out Split (n = 6, never tuned on)</span>
+          <span class="mono-subtle">Models: nvidia/Nemotron-3.5-Super-VL + nvidia/Nemotron-3_5-Lightning</span>
+        </div>
+        <table class="clean-table">
+          <thead>
+            <tr><th>Metric</th><th>Single-Shot Baseline</th><th>PixelRepro Agent</th><th>Lift</th><th>Gate</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Verified Bug Reproduction (RED &rarr; GREEN)</td><td class="mono">75.0% (3/4)</td><td class="mono emerald"><strong>100.0% (4/4)</strong></td><td class="mono emerald">+25.0 pp</td><td><span class="pane-tag tag-emerald">PASS</span></td></tr>
+            <tr><td>Auto-Patch Verification (RED &rarr; GREEN)</td><td class="mono">50.0% (2/4)</td><td class="mono emerald"><strong>75.0% (3/4)</strong></td><td class="mono emerald">+25.0 pp</td><td><span class="pane-tag tag-emerald">PASS</span></td></tr>
+            <tr><td>Control Abstention (no_bug + login wall)</td><td class="mono">100.0% (2/2)</td><td class="mono"><strong>100.0% (2/2)</strong></td><td class="mono">0.0 pp</td><td><span class="pane-tag tag-emerald">PASS</span></td></tr>
+            <tr><td>Overall 3-Way Status Accuracy</td><td class="mono">83.3% (5/6)</td><td class="mono emerald"><strong>100.0% (6/6)</strong></td><td class="mono emerald">+16.7 pp</td><td><span class="pane-tag tag-emerald">PASS</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- UPLOAD MODAL -->
+  <div id="upload-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="upload-modal-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <h3 id="upload-modal-title">Analyze a Raw Bug Video</h3>
+          <p class="mono-subtle">Drop any .mp4, .mov, or .webm recording — audio &amp; GPS are stripped automatically.</p>
+        </div>
+        <button id="btn-close-upload" class="icon-close" aria-label="Close">&times;</button>
+      </div>
+
+      <div class="modal-body">
+        <label id="dropzone" class="dropzone" for="upload-video">
+          <input id="upload-video" type="file" accept="video/*" class="sr-only" />
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M12 16V4M12 4L7 9M12 4L17 9M4 17V19C4 20.1 4.9 21 6 21H18C19.1 21 20 20.1 20 19V17" stroke="#a1a1aa" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <strong id="dropzone-label">Choose or drop a screen recording (.mp4, .mov, .webm)</strong>
+          <span>Normalized to &le;720p H.264 before Nebius inference</span>
+        </label>
+
+        <div class="form-grid">
+          <div>
+            <label class="field-label" for="upload-title">Issue Title (optional)</label>
+            <input id="upload-title" type="text" placeholder="e.g. Discount fails to update after adding item" />
+          </div>
+          <div>
+            <label class="field-label" for="upload-url">Target Live URL (optional if HTML provided)</label>
+            <input id="upload-url" type="text" placeholder="https://app.example.com/checkout" />
+          </div>
+        </div>
+
+        <label class="field-label" for="upload-source">Application Source HTML/JS (optional — enables root cause &amp; RED&rarr;GREEN auto-patch)</label>
+        <textarea id="upload-source" rows="6" placeholder="Paste single-file HTML/JS source to enable isolated auto-patching..."></textarea>
+      </div>
+
+      <div class="modal-foot">
+        <button id="btn-cancel-upload" class="btn btn-ghost">Cancel</button>
+        <button id="btn-run-upload" class="btn btn-primary">Run PixelRepro Live</button>
+      </div>
+    </div>
+  </div>
 
   <script src="/app.js"></script>
 </body>
