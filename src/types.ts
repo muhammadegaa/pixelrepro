@@ -75,6 +75,7 @@ export interface ExecutionOutcome {
   stdout: string;
   stderr: string;
   timedOut: boolean;
+  replayVideoPath?: string;
 }
 
 export interface SelfHealAttempt {
@@ -118,4 +119,9 @@ export interface ReproReport {
   selfHealSavedCase: boolean;
   reproductionVerifiedOnBroken: boolean;
   patchVerification?: PatchVerificationResult;
+  artifacts?: {
+    sourceFilesRead: string[];
+    brokenReplayVideoPath?: string;
+    fixedReplayVideoPath?: string;
+  };
 }

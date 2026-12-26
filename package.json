@@ -5,8 +5,12 @@
   "type": "module",
   "description": "Zero-extension raw bug screen-video to verified Playwright reproduction test, root cause, and auto-verified fix powered by NVIDIA Nemotron 3.5 Super VL + Lightning on Nebius Token Factory.",
   "scripts": {
+    "dev": "node src/server/index.ts",
+    "start": "node src/server/index.ts",
     "test:unit": "node --test tests/unit/*.test.ts",
     "bench:record": "python3 scripts/record-benchmark.py",
+    "oss:setup": "python3 scripts/setup-oss-cases.py",
+    "eval:oss": "node scripts/run-oss-eval.ts",
     "nebius:check": "node scripts/check-nebius.ts",
     "nebius:smoke": "node scripts/check-nebius.ts --smoke",
     "repro": "node scripts/repro-cli.ts",

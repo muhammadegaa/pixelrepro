@@ -1,0 +1,226 @@
+{
+  "schemaVersion": "1.0.0",
+  "generatedAt": "2026-12-26T12:49:54.245Z",
+  "mode": "pixelrepro_agent",
+  "modelsUsed": {
+    "vlModel": "nvidia/Nemotron-3.5-Super-VL",
+    "fastModel": "nvidia/Nemotron-3_5-Lightning"
+  },
+  "apiCalls": 2,
+  "tokenUsage": {
+    "promptTokens": 16642,
+    "completionTokens": 3686,
+    "reasoningTokens": 2867,
+    "videoTokens": 1083,
+    "totalTokens": 20328
+  },
+  "latencyMs": 16837,
+  "status": "bug_reproducible",
+  "statusReason": "The video shows the Clear Completed flow, but the controller's removeCompletedItems method queries for { completed: false } (active items) instead of { completed: true } (completed items), so it removes the wrong items.",
+  "videoInfo": {
+    "durationSec": 6.64,
+    "width": 1024,
+    "height": 640,
+    "sizeBytes": 57154,
+    "audioStripped": true,
+    "metadataStripped": true,
+    "transcoded": false
+  },
+  "domGroundTruth": {
+    "title": "TodoMVC: JavaScript Es5",
+    "hasPasswordInput": false,
+    "looksLikeLoginWall": false,
+    "visibleHeadings": [
+      "todos"
+    ],
+    "interactiveElements": [
+      {
+        "tag": "input",
+        "id": "",
+        "name": "",
+        "testId": "",
+        "type": "",
+        "role": "",
+        "text": "",
+        "placeholder": "What needs to be done?",
+        "visible": true,
+        "selectorHint": "input"
+      },
+      {
+        "tag": "input",
+        "id": "",
+        "name": "",
+        "testId": "",
+        "type": "checkbox",
+        "role": "",
+        "text": "on",
+        "placeholder": "",
+        "visible": false,
+        "selectorHint": "input:has-text(\"on\")"
+      },
+      {
+        "tag": "a",
+        "id": "",
+        "name": "",
+        "testId": "",
+        "type": "",
+        "role": "",
+        "text": "All",
+        "placeholder": "",
+        "visible": false,
+        "selectorHint": "a:has-text(\"All\")"
+      },
+      {
+        "tag": "a",
+        "id": "",
+        "name": "",
+        "testId": "",
+        "type": "",
+        "role": "",
+        "text": "Active",
+        "placeholder": "",
+        "visible": false,
+        "selectorHint": "a:has-text(\"Active\")"
+      },
+      {
+        "tag": "a",
+        "id": "",
+        "name": "",
+        "testId": "",
+        "type": "",
+        "role": "",
+        "text": "Completed",
+        "placeholder": "",
+        "visible": false,
+        "selectorHint": "a:has-text(\"Completed\")"
+      },
+      {
+        "tag": "button",
+        "id": "",
+        "name": "",
+        "testId": "",
+        "type": "",
+        "role": "",
+        "text": "",
+        "placeholder": "",
+        "visible": false,
+        "selectorHint": "button"
+      },
+      {
+        "tag": "a",
+        "id": "",
+        "name": "",
+        "testId": "",
+        "type": "",
+        "role": "",
+        "text": "Oscar Godson",
+        "placeholder": "",
+        "visible": true,
+        "selectorHint": "a:has-text(\"Oscar Godson\")"
+      },
+      {
+        "tag": "a",
+        "id": "",
+        "name": "",
+        "testId": "",
+        "type": "",
+        "role": "",
+        "text": "Christoph Burgmer",
+        "placeholder": "",
+        "visible": true,
+        "selectorHint": "a:has-text(\"Christoph Burgmer\")"
+      },
+      {
+        "tag": "a",
+        "id": "",
+        "name": "",
+        "testId": "",
+        "type": "",
+        "role": "",
+        "text": "TodoMVC",
+        "placeholder": "",
+        "visible": true,
+        "selectorHint": "a:has-text(\"TodoMVC\")"
+      }
+    ],
+    "url": "file:///Users/muhammadegaa/code/nebiushack-alt/benchmarks/oss/oss_01_todomvc_clear_completed/index.html"
+  },
+  "videoObservation": {
+    "observedSteps": [
+      "User adds todo 'Buy milk'",
+      "User adds todo 'Ship hackathon demo'",
+      "User marks 'Buy milk' as completed by clicking its checkbox",
+      "User clicks the 'Clear completed' button",
+      "Expected: only completed 'Buy milk' is removed, active 'Ship hackathon demo' remains"
+    ],
+    "typedInputs": [],
+    "visualSymptom": "Clear Completed removes active todos instead of completed todos because removeCompletedItems queries the model with { completed: false }.",
+    "appearsToShowBug": true,
+    "appearsAuthenticatedInVideo": false,
+    "confidence": "high"
+  },
+  "observedSteps": [
+    "User adds todo 'Buy milk'",
+    "User adds todo 'Ship hackathon demo'",
+    "User marks 'Buy milk' as completed by clicking its checkbox",
+    "User clicks the 'Clear completed' button",
+    "Expected: only completed 'Buy milk' is removed, active 'Ship hackathon demo' remains"
+  ],
+  "bugSummary": "Clear Completed removes active todos instead of completed todos because removeCompletedItems queries the model with { completed: false }.",
+  "rootCause": "In controller.js, Controller.prototype.removeCompletedItems calls self.model.read({ completed: false }, ...) which fetches active (uncompleted) items and removes them, instead of fetching completed items with { completed: true }.",
+  "playwrightScript": "import sys\nfrom playwright.sync_api import sync_playwright\n\ndef main():\n    url = sys.argv[1]\n    with sync_playwright() as p:\n        browser = p.chromium.launch(headless=True)\n        page = browser.new_page(viewport={'width': 1024, 'height': 640})\n        try:\n            page.goto(url)\n\n            # Add first todo\n            page.fill('input.new-todo', 'Buy milk')\n            page.press('input.new-todo', 'Enter')\n\n            # Add second todo\n            page.fill('input.new-todo', 'Ship hackathon demo')\n            page.press('input.new-todo', 'Enter')\n\n            # Mark first todo as completed\n            page.locator('.todo-list li').first.locator('.toggle').check()\n\n            # Click Clear completed\n            page.click('button.clear-completed')\n\n            # Verify completed item is removed and active item remains\n            page.wait_for_timeout(500)\n\n            remaining = page.locator('.todo-list li').count()\n            if remaining != 1:\n                raise AssertionError(f'Expected 1 todo remaining after Clear Completed, got {remaining}')\n\n            first_item_text = page.locator('.todo-list li').first.locator('label').text_content()\n            if first_item_text != 'Ship hackathon demo':\n                raise AssertionError(f'Expected remaining todo to be \"Ship hackathon demo\", got \"{first_item_text}\"')\n\n            print('PASS: Clear Completed correctly removed only the completed todo')\n        finally:\n            browser.close()\n\nif __name__ == '__main__':\n    main()",
+  "proposedPatch": {
+    "fileName": "controller.js",
+    "search": "self.model.read({ completed: false }, function (data) {\n            data.forEach(function (item) {\n                self.removeItem(item.id);\n            });\n        });",
+    "replace": "self.model.read({ completed: true }, function (data) {\n            data.forEach(function (item) {\n                self.removeItem(item.id);\n            });\n        });",
+    "explanation": "Changed the query from { completed: false } to { completed: true } so that removeCompletedItems fetches and removes completed todos instead of active todos."
+  },
+  "selfHealHistory": [
+    {
+      "attempt": 1,
+      "execution": {
+        "exitCode": 1,
+        "durationMs": 2475,
+        "stdout": "",
+        "stderr": "Traceback (most recent call last):\n  File \"/var/folders/vf/t88mkp6x71d643rt5gvyzdk00000gn/T/pr-replay-r80cpicj/run_with_video.py\", line 43, in <module>\n    runpy.run_path(_target_script, run_name=\"__main__\")\n    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"<frozen runpy>\", line 294, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"/var/folders/vf/t88mkp6x71d643rt5gvyzdk00000gn/T/pixelrepro-run-SXvEWG/repro_test.py\", line 42, in <module>\n    main()\n    ~~~~^^\n  File \"/var/folders/vf/t88mkp6x71d643rt5gvyzdk00000gn/T/pixelrepro-run-SXvEWG/repro_test.py\", line 35, in main\n    raise AssertionError(f'Expected remaining todo to be \"Ship hackathon demo\", got \"{first_item_text}\"')\nAssertionError: Expected remaining todo to be \"Ship hackathon demo\", got \"Buy milk\"\n",
+        "timedOut": false,
+        "replayVideoPath": "/Users/muhammadegaa/code/nebiushack-alt/eval/results/oss/oss_01_todomvc_clear_completed/repro_broken.mp4"
+      },
+      "triageVerdict": "real_bug_reproduced",
+      "triageModel": "nvidia/Nemotron-3_5-Lightning",
+      "triageReason": "Clear Completed removed the active todo 'Ship hackathon demo' instead of the completed todo, confirming the model query bug in removeCompletedItems.",
+      "healed": false
+    }
+  ],
+  "selfHealSavedCase": false,
+  "reproductionVerifiedOnBroken": true,
+  "patchVerification": {
+    "patchApplied": true,
+    "fixedRun": {
+      "exitCode": 0,
+      "durationMs": 2440,
+      "stdout": "PASS: Clear Completed correctly removed only the completed todo\n",
+      "stderr": "",
+      "timedOut": false,
+      "replayVideoPath": "/Users/muhammadegaa/code/nebiushack-alt/eval/results/oss/oss_01_todomvc_clear_completed/repro_fixed.mp4"
+    },
+    "verifiedRedToGreen": true
+  },
+  "artifacts": {
+    "sourceFilesRead": [
+      "app.js",
+      "base.css",
+      "base.js",
+      "controller.js",
+      "helpers.js",
+      "index.css",
+      "index.html",
+      "model.js",
+      "store.js",
+      "template.js",
+      "view.js"
+    ],
+    "brokenReplayVideoPath": "/Users/muhammadegaa/code/nebiushack-alt/eval/results/oss/oss_01_todomvc_clear_completed/repro_broken.mp4",
+    "fixedReplayVideoPath": "/Users/muhammadegaa/code/nebiushack-alt/eval/results/oss/oss_01_todomvc_clear_completed/repro_fixed.mp4"
+  }
+}

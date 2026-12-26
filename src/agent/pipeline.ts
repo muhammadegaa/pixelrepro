@@ -44,12 +44,70 @@ export function resolvePythonBin(): string {
   return "python3";
 }
 
+export interface ProgressEvent {
+  stage: "normalize" | "dom_inspect" | "video_synthesis" | "chromium_exec" | "self_heal" | "patch_verify" | "done";
+  message: string;
+}
+
 export interface PipelineInput {
   videoPath: string;
   targetUrl: string;
-  sourcePath?: string;
+  sourcePath?: string; // Single source file OR multi-file repository directory
+  entryRelPath?: string; // Relative entry HTML when sourcePath is a directory (default "index.html")
+  artifactsDir?: string; // Optional persistent directory to save RED/GREEN replay MP4 videos
   maxSelfHeals?: number;
   nebiusClient?: NebiusClient;
+  onProgress?: (event: ProgressEvent) => void;
+}
+
+const SOURCE_EXTENSIONS = new Set([".html", ".htm", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".css", ".json"]);
+const IGNORED_DIRS = new Set(["node_modules", ".git", "dist", "build", ".next", "__pycache__"]);
+
+export function collectRepoSources(sourcePath?: string): {
+  files: { relPath: string; content: string }[];
+  isDirectory: boolean;
+  formattedBundle: string;
+} {
+  if (!sourcePath || !fs.existsSync(sourcePath)) {
+    return { files: [], isDirectory: false, formattedBundle: "" };
+  }
+  const stat = fs.statSync(sourcePath);
+  if (!stat.isDirectory()) {
+    const content = fs.readFileSync(sourcePath, "utf8");
+    const relPath = path.basename(sourcePath);
+    return {
+      files: [{ relPath, content }],
+      isDirectory: false,
+      formattedBundle: `\n--- FILE: ${relPath} ---\n${content}`,
+    };
+  }
+
+  const files: { relPath: string; content: string }[] = [];
+  let totalChars = 0;
+  const MAX_CHARS = 180_000;
+
+  function walk(dir: string) {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (files.length >= 30 || totalChars >= MAX_CHARS) return;
+      if (entry.isDirectory()) {
+        if (!IGNORED_DIRS.has(entry.name)) walk(path.join(dir, entry.name));
+      } else if (entry.isFile()) {
+        const ext = path.extname(entry.name).toLowerCase();
+        if (!SOURCE_EXTENSIONS.has(ext)) continue;
+        const abs = path.join(dir, entry.name);
+        const content = fs.readFileSync(abs, "utf8");
+        if (content.length > 40_000) continue;
+        const relPath = path.relative(sourcePath!, abs).split(path.sep).join("/");
+        files.push({ relPath, content });
+        totalChars += content.length;
+      }
+    }
+  }
+  walk(sourcePath);
+  files.sort((a, b) => a.relPath.localeCompare(b.relPath));
+
+  const formattedBundle = files.map((f) => `\n--- FILE: ${f.relPath} ---\n${f.content}`).join("\n");
+  return { files, isDirectory: true, formattedBundle };
 }
 
 const VIDEO_WATCH_SYSTEM_PROMPT = `You are a visual QA observer watching a raw screen recording (.mp4) of a user interacting with a web app.
@@ -172,12 +230,13 @@ export async function executePlaywrightScript(
   scriptPath: string,
   targetUrl: string,
   timeoutSec = 25,
+  replayMp4Out?: string,
 ): Promise<ExecutionOutcome> {
-  const { stdout } = await execFileAsync(
-    resolvePythonBin(),
-    [RUNNER_PATH, "execute", scriptPath, targetUrl, String(timeoutSec)],
-    { maxBuffer: 16 * 1024 * 1024 },
-  );
+  const args = [RUNNER_PATH, "execute", scriptPath, targetUrl, String(timeoutSec)];
+  if (replayMp4Out) args.push(replayMp4Out);
+  const { stdout } = await execFileAsync(resolvePythonBin(), args, {
+    maxBuffer: 16 * 1024 * 1024,
+  });
   return JSON.parse(stdout) as ExecutionOutcome;
 }
 
@@ -187,15 +246,26 @@ export async function verifyPatchRedToGreen(
   scriptPath: string,
   workDir: string,
   timeoutSec = 25,
+  entryRelPath = "",
+  replayMp4Out?: string,
 ): Promise<PatchVerificationResult> {
   fs.mkdirSync(workDir, { recursive: true });
   const patchJsonPath = path.join(workDir, "patch.json");
   fs.writeFileSync(patchJsonPath, JSON.stringify(patch, null, 2), "utf8");
-  const { stdout } = await execFileAsync(
-    resolvePythonBin(),
-    [RUNNER_PATH, "patch-verify", sourcePath, patchJsonPath, scriptPath, workDir, String(timeoutSec)],
-    { maxBuffer: 16 * 1024 * 1024 },
-  );
+  const args = [
+    RUNNER_PATH,
+    "patch-verify",
+    sourcePath,
+    patchJsonPath,
+    scriptPath,
+    workDir,
+    entryRelPath,
+    String(timeoutSec),
+  ];
+  if (replayMp4Out) args.push(replayMp4Out);
+  const { stdout } = await execFileAsync(resolvePythonBin(), args, {
+    maxBuffer: 16 * 1024 * 1024,
+  });
   return JSON.parse(stdout) as PatchVerificationResult;
 }
 
@@ -216,7 +286,12 @@ export async function runPixelReproPipeline(input: PipelineInput): Promise<Repro
   let apiCalls = 0;
   let totalUsage = emptyUsage();
 
+  const emit = (stage: ProgressEvent["stage"], message: string) => {
+    input.onProgress?.({ stage, message });
+  };
+
   try {
+    emit("normalize", "Scrubbing audio/GPS metadata and inspecting live target DOM in headless Chromium...");
     // Stage 0 + Stage 2 in parallel: normalize raw screen video AND inspect live target DOM
     const [videoInfo, dom] = await Promise.all([
       normalizeBugVideo(input.videoPath, runDir),
@@ -226,19 +301,25 @@ export async function runPixelReproPipeline(input: PipelineInput): Promise<Repro
     const { originalPath: _orig, normalizedPath, ...publicVideoInfo } = videoInfo;
     const { initialScreenshotPath: _initShot, ...publicDom } = dom;
 
-    // Unified Stage 1 + 3: Watch raw video via native `video_url` TOGETHER with Live DOM ground truth + source code in 1M context
-    const sourceCode = input.sourcePath ? fs.readFileSync(input.sourcePath, "utf8") : "";
-    const sourceName = input.sourcePath ? path.basename(input.sourcePath) : "";
+    const repoSources = collectRepoSources(input.sourcePath);
+    const sourceBundle = repoSources.formattedBundle;
+    const entryRelPath = input.entryRelPath ?? (repoSources.isDirectory ? "index.html" : "");
+
+    emit(
+      "video_synthesis",
+      `NVIDIA Nemotron 3.5 Super VL watching raw video (${(videoInfo.sizeBytes / 1024).toFixed(0)} KB) + ${repoSources.files.length} source file(s)...`,
+    );
 
     const synthParts: ChatMessage["content"] = [
       {
         type: "text",
         text: [
           `Watch this raw screen recording (.mp4) carefully and cross-reference the exact user interactions against the Live DOM ground truth and source code below.`,
+          `When proposing a patch in a multi-file repo, set "fileName" to the EXACT relative file path from the "--- FILE: <path> ---" header.`,
           ``,
           `--- LIVE DOM GROUND TRUTH (${dom.url}) ---`,
           JSON.stringify(publicDom, null, 2),
-          sourceCode ? `\n--- APPLICATION SOURCE CODE (${sourceName}) ---\n${sourceCode}` : "",
+          sourceBundle ? `\n--- APPLICATION REPOSITORY SOURCE (${repoSources.files.length} file(s)) ---${sourceBundle}` : "",
         ].join("\n"),
       },
       {
@@ -296,12 +377,22 @@ export async function runPixelReproPipeline(input: PipelineInput): Promise<Repro
     let selfHealSavedCase = false;
     let patchVerification: PatchVerificationResult | undefined;
 
+    let brokenReplayVideoPath: string | undefined;
+    let fixedReplayVideoPath: string | undefined;
+    if (input.artifactsDir) {
+      fs.mkdirSync(input.artifactsDir, { recursive: true });
+    }
+
     if (finalStatus === "bug_reproducible" && playwrightScript) {
       const scriptPath = path.join(runDir, "repro_test.py");
+      const brokenReplayTarget = input.artifactsDir ? path.join(input.artifactsDir, "repro_broken.mp4") : undefined;
+      const fixedReplayTarget = input.artifactsDir ? path.join(input.artifactsDir, "repro_fixed.mp4") : undefined;
 
       for (let attempt = 1; attempt <= maxSelfHeals + 1; attempt++) {
+        emit("chromium_exec", `Running Playwright reproduction test in live Chromium (attempt ${attempt})...`);
         fs.writeFileSync(scriptPath, playwrightScript, "utf8");
-        const execOutcome = await executePlaywrightScript(scriptPath, input.targetUrl, 25);
+        const execOutcome = await executePlaywrightScript(scriptPath, input.targetUrl, 25, brokenReplayTarget);
+        if (execOutcome.replayVideoPath) brokenReplayVideoPath = execOutcome.replayVideoPath;
 
         // Fast execution triage via NVIDIA Nemotron 3.5 Lightning (falls back to Super VL if needed)
         const triageModel = client.fastModelId || client.vlModelId;
@@ -359,6 +450,7 @@ export async function runPixelReproPipeline(input: PipelineInput): Promise<Repro
 
         // Self-heal broken selector / API error / weak assertion if budget remains
         if (attempt <= maxSelfHeals) {
+          emit("self_heal", `Self-healing test script (${verdict}): ${attemptRecord.triageReason}`);
           const healRes = await client.chatCompletionJson<{
             playwrightScript?: string;
             repairSummary?: string;
@@ -375,7 +467,7 @@ export async function runPixelReproPipeline(input: PipelineInput): Promise<Repro
                   `PREVIOUS EXECUTION STDERR:\n${execOutcome.stderr || "(empty)"}`,
                   `PREVIOUS SCRIPT:\n${playwrightScript}`,
                   `LIVE DOM ELEMENTS:\n${JSON.stringify(publicDom.interactiveElements, null, 2)}`,
-                  sourceCode ? `SOURCE CODE:\n${sourceCode}` : "",
+                  sourceBundle ? `REPOSITORY SOURCE:${sourceBundle}` : "",
                   `Return strict JSON only.`,
                 ].join("\n\n"),
               },
@@ -400,6 +492,7 @@ export async function runPixelReproPipeline(input: PipelineInput): Promise<Repro
       // Stage 5: Automated Differential Patch Verification (RED on broken -> GREEN on patched)
       // If the test fails on BOTH broken and our own patched copy, trigger 1 differential self-heal!
       if (reproductionVerifiedOnBroken && input.sourcePath && proposedPatch?.search) {
+        emit("patch_verify", `Applying minimal patch to ${proposedPatch.fileName} and verifying RED → GREEN in Chromium...`);
         fs.writeFileSync(scriptPath, playwrightScript, "utf8");
         patchVerification = await verifyPatchRedToGreen(
           input.sourcePath,
@@ -407,9 +500,15 @@ export async function runPixelReproPipeline(input: PipelineInput): Promise<Repro
           scriptPath,
           path.join(runDir, "patched_1"),
           25,
+          entryRelPath,
+          fixedReplayTarget,
         );
+        if (patchVerification.fixedRun?.replayVideoPath) {
+          fixedReplayVideoPath = patchVerification.fixedRun.replayVideoPath;
+        }
 
         if (!patchVerification.verifiedRedToGreen) {
+          emit("self_heal", "Test failed on patched app too — running differential RED → GREEN self-heal...");
           const diffHealRes = await client.chatCompletionJson<{
             playwrightScript?: string;
             proposedPatch?: MinimalPatch | null;
@@ -428,7 +527,7 @@ export async function runPixelReproPipeline(input: PipelineInput): Promise<Repro
                   `PATCHED APP RUN STDERR:\n${patchVerification.fixedRun?.stderr ?? ""}`,
                   `CURRENT PLAYWRIGHT SCRIPT:\n${playwrightScript}`,
                   `CURRENT PROPOSED PATCH:\n${JSON.stringify(proposedPatch, null, 2)}`,
-                  `SOURCE CODE (${sourceName}):\n${sourceCode}`,
+                  `REPOSITORY SOURCE:${sourceBundle}`,
                   `Return strict JSON only.`,
                 ].join("\n\n"),
               },
@@ -449,13 +548,15 @@ export async function runPixelReproPipeline(input: PipelineInput): Promise<Repro
 
           if (healedScript) {
             fs.writeFileSync(scriptPath, healedScript, "utf8");
-            const reBroken = await executePlaywrightScript(scriptPath, input.targetUrl, 25);
+            const reBroken = await executePlaywrightScript(scriptPath, input.targetUrl, 25, brokenReplayTarget);
             const rePatched = await verifyPatchRedToGreen(
               input.sourcePath,
               healedPatch,
               scriptPath,
               path.join(runDir, "patched_2"),
               25,
+              entryRelPath,
+              fixedReplayTarget,
             );
             selfHealHistory.push({
               attempt: selfHealHistory.length + 1,
@@ -475,11 +576,15 @@ export async function runPixelReproPipeline(input: PipelineInput): Promise<Repro
               patchVerification = rePatched;
               reproductionVerifiedOnBroken = true;
               selfHealSavedCase = true;
+              if (reBroken.replayVideoPath) brokenReplayVideoPath = reBroken.replayVideoPath;
+              if (rePatched.fixedRun?.replayVideoPath) fixedReplayVideoPath = rePatched.fixedRun.replayVideoPath;
             }
           }
         }
       }
     }
+
+    emit("done", `Completed: status=${finalStatus}, repro=${reproductionVerifiedOnBroken}, redToGreen=${Boolean(patchVerification?.verifiedRedToGreen)}`);
 
     return {
       schemaVersion: "1.0.0",
@@ -506,6 +611,11 @@ export async function runPixelReproPipeline(input: PipelineInput): Promise<Repro
       selfHealSavedCase,
       reproductionVerifiedOnBroken,
       patchVerification,
+      artifacts: {
+        sourceFilesRead: repoSources.files.map((f) => f.relPath),
+        brokenReplayVideoPath,
+        fixedReplayVideoPath,
+      },
     };
   } finally {
     cleanupTempWorkDir(runDir);

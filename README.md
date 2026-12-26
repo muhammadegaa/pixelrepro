@@ -39,11 +39,18 @@ Requirements: Node.js 24+, Python 3.10+ with `playwright` (Chromium), FFmpeg/FFp
 cp .env.example .env
 # Add NEBIUS_API_KEY to .env (never commit .env)
 
-npm run test:unit          # Verify benchmark lock, video normalizer, DOM runner, and report export
+npm run dev                # Launch live web UI at http://127.0.0.1:3000 (3-panel video proof theater)
+npm run test:unit          # Verify heldout lock, video normalizer, DOM inspector, replay MP4 wrapper, export
 npm run nebius:smoke       # Verify live Nemotron 3.5 Super VL & Lightning endpoints
 npm run eval:dev           # Run PixelRepro vs single-shot baseline on 6-case dev split
 npm run eval:heldout       # Run locked 6-case blind held-out benchmark
-npm run repro -- --video bug.mp4 --url file:///path/to/app.html --source app.html --html report.html
+npm run eval:oss           # Run live multi-file test on 11-file MIT tastejs/todomvc repos
+```
+
+### Deploy via Docker (Nebius AI Cloud / any container host)
+```bash
+docker build -t pixelrepro .
+docker run -p 3000:3000 -e NEBIUS_API_KEY=... pixelrepro
 ```
 
 ## License

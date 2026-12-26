@@ -1,0 +1,21 @@
+{
+  "upstream": "https://github.com/tastejs/todomvc (MIT License, examples/javascript-es5)",
+  "cases": [
+    {
+      "id": "oss_01_todomvc_clear_completed",
+      "repoDir": "benchmarks/oss/oss_01_todomvc_clear_completed",
+      "entryRelPath": "index.html",
+      "videoPath": "benchmarks/videos/oss/oss_01_todomvc_clear_completed.mp4",
+      "bugFile": "controller.js",
+      "description": "Clicking 'Clear completed' in TodoMVC removes active items instead of completed items."
+    },
+    {
+      "id": "oss_02_todomvc_active_counter",
+      "repoDir": "benchmarks/oss/oss_02_todomvc_active_counter",
+      "entryRelPath": "index.html",
+      "videoPath": "benchmarks/videos/oss/oss_02_todomvc_active_counter.mp4",
+      "bugFile": "controller.js",
+      "description": "Completing a todo in TodoMVC fails to decrement the 'items left' footer counter."
+    }
+  ]
+}

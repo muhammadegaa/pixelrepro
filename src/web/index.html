@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PixelRepro — Raw Bug Video to Verified Playwright Test &amp; Fix</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo-dot"></div>
+      <div>
+        <h1>PixelRepro</h1>
+        <p class="tagline">Zero-extension raw bug video &rarr; verified Playwright test &amp; RED&rarr;GREEN patch</p>
+      </div>
+    </div>
+    <div class="pills">
+      <span class="pill pill-nvidia">NVIDIA Nemotron 3.5 Super VL</span>
+      <span class="pill pill-fast">Nemotron 3.5 Lightning</span>
+      <span class="pill pill-nebius">Nebius Token Factory</span>
+    </div>
+  </header>
+
+  <section class="bench-strip">
+    <div><strong>100% (8/8)</strong> Verified Bug Reproduction <em>(vs 50% single-shot baseline)</em></div>
+    <div><strong>87.5% (7/8)</strong> Auto-Patch RED&rarr;GREEN <em>(vs 25% baseline)</em></div>
+    <div><strong>100% (4/4)</strong> Login-Wall &amp; Clean-Flow Abstention</div>
+    <div><strong>Zero</strong> Extensions / SDKs / Console Logs Required</div>
+  </section>
+
+  <main class="container">
+    <aside class="sidebar">
+      <div class="mode-tabs">
+        <button id="tab-presets" class="mode-tab active">1-Click Real Bugs</button>
+        <button id="tab-upload" class="mode-tab">Upload Raw Video</button>
+      </div>
+
+      <div id="pane-presets" class="pane">
+        <p class="hint">Pick any real recorded bug (including 11-file MIT <code>tastejs/todomvc</code>) and run live on Nebius Token Factory.</p>
+        <div id="preset-list" class="preset-list"></div>
+      </div>
+
+      <div id="pane-upload" class="pane hidden">
+        <p class="hint">Drop any plain <code>.mp4</code>/<code>.mov</code>/<code>.webm</code> screen recording + target URL or HTML file.</p>
+        <label class="field-label">Raw Bug Video (.mp4 / .mov / .webm)</label>
+        <input id="upload-video" type="file" accept="video/*" />
+        <label class="field-label">Bug Title (optional)</label>
+        <input id="upload-title" type="text" placeholder="e.g. Checkout button blocked by banner" />
+        <label class="field-label">Target Live URL (optional if source HTML provided)</label>
+        <input id="upload-url" type="text" placeholder="https://your-app.example.com" />
+        <label class="field-label">App Source Code (optional — enables root cause &amp; RED&rarr;GREEN auto-patch)</label>
+        <textarea id="upload-source" rows="7" placeholder="Paste index.html or component source..."></textarea>
+        <button id="btn-run-upload" class="btn-primary full">Run PixelRepro Live on Nebius</button>
+      </div>
+    </aside>
+
+    <section class="workspace">
+      <div id="selected-banner" class="selected-banner hidden">
+        <div>
+          <span id="sel-badge" class="tag"></span>
+          <h2 id="sel-title"></h2>
+          <p id="sel-desc"></p>
+        </div>
+        <div class="banner-actions">
+          <button id="btn-load-cached" class="btn-secondary hidden">Load Verified OSS Proof</button>
+          <button id="btn-run-preset" class="btn-primary">Run Live on Nebius</button>
+        </div>
+      </div>
+
+      <div id="progress-panel" class="progress-panel hidden">
+        <div class="progress-head">
+          <span class="spinner"></span>
+          <strong id="progress-title">Running PixelRepro Pipeline on Nebius Token Factory...</strong>
+        </div>
+        <ul id="progress-log" class="progress-log"></ul>
+      </div>
+
+      <div id="error-banner" class="error-banner hidden"></div>
+
+      <div id="preview-only" class="card">
+        <div class="card-head">
+          <h3>Raw Input Video Preview (Zero Extension / Zero Console Logs)</h3>
+          <span class="subtle">Select a preset on the left and click <strong>Run Live on Nebius</strong></span>
+        </div>
+        <video id="preview-video" controls muted playsinline class="single-video"></video>
+      </div>
+
+      <div id="result-area" class="hidden">
+        <div class="verdict-bar">
+          <div class="verdict-left">
+            <span id="res-status-pill" class="verdict-pill"></span>
+            <div>
+              <h3 id="res-summary"></h3>
+              <p id="res-status-reason" class="subtle"></p>
+            </div>
+          </div>
+          <div class="metrics-row">
+            <div class="metric"><strong id="m-broken">-</strong><span>Broken Build</span></div>
+            <div class="metric"><strong id="m-fixed">-</strong><span>Auto-Patch Proof</span></div>
+            <div class="metric"><strong id="m-files">-</strong><span>Repo Files Read</span></div>
+            <div class="metric"><strong id="m-time">-</strong><span id="m-tokens">Tokens</span></div>
+          </div>
+        </div>
+
+        <section class="card theater-card">
+          <div class="card-head">
+            <h3>3-Panel Synchronized Proof Theater</h3>
+            <button id="btn-sync-play" class="btn-secondary small">Play All Synced</button>
+          </div>
+          <div class="theater-grid">
+            <div class="vid-box">
+              <div class="vid-label label-raw">1. Raw Customer Bug Video</div>
+              <video id="vid-raw" controls muted playsinline></video>
+            </div>
+            <div class="vid-box">
+              <div class="vid-label label-red">2. Live Chromium Repro (RED)</div>
+              <video id="vid-broken" controls muted playsinline></video>
+              <div id="vid-broken-empty" class="vid-empty hidden">No broken replay (abstained / not reproducible)</div>
+            </div>
+            <div class="vid-box">
+              <div class="vid-label label-green">3. Live Patched Verify (GREEN)</div>
+              <video id="vid-fixed" controls muted playsinline></video>
+              <div id="vid-fixed-empty" class="vid-empty hidden">No patched replay available</div>
+            </div>
+          </div>
+        </section>
+
+        <div class="two-col">
+          <section class="card">
+            <div class="card-head">
+              <h3>Observed Raw-Video Steps &amp; Root Cause</h3>
+            </div>
+            <ol id="res-steps" class="steps-list"></ol>
+            <div id="res-root-cause-wrap" class="root-cause-box hidden">
+              <strong>Code Root Cause</strong>
+              <p id="res-root-cause"></p>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card-head">
+              <h3>Minimal Auto-Verified Code Diff</h3>
+              <span id="patch-file-pill" class="tag"></span>
+            </div>
+            <p id="patch-explanation" class="subtle"></p>
+            <pre id="patch-diff" class="code-block diff-block"></pre>
+          </section>
+        </div>
+
+        <section class="card">
+          <div class="card-head">
+            <h3>Generated Runnable Playwright Test</h3>
+            <div class="btn-group">
+              <button id="btn-copy-script" class="btn-secondary small">Copy Test</button>
+              <a id="dl-script" class="btn-secondary small" download>Download .py</a>
+              <a id="dl-md" class="btn-secondary small" download>GitHub Issue .md</a>
+              <a id="dl-html" class="btn-primary small" download>HTML Evidence Pack</a>
+            </div>
+          </div>
+          <pre id="res-script" class="code-block"></pre>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <h3>Live Chromium Execution &amp; Self-Healing Log</h3>
+            <span class="subtle">Triaged by <code>nvidia/Nemotron-3_5-Lightning</code></span>
+          </div>
+          <table class="exec-table">
+            <thead>
+              <tr><th>Run</th><th>Exit / Duration</th><th>Lightning Triage</th><th>Reason</th></tr>
+            </thead>
+            <tbody id="res-heal-rows"></tbody>
+          </table>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>

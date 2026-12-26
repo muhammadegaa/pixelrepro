@@ -7,7 +7,7 @@ import path from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
 import { scoreEvalResults, type BenchmarkManifest, type EvalResultFile } from "../../eval/score.ts";
-import { resolvePythonBin } from "../../src/agent/pipeline.ts";
+import { collectRepoSources, executePlaywrightScript, resolvePythonBin } from "../../src/agent/pipeline.ts";
 import { extractJsonObject, MissingNebiusApiKeyError, NebiusClient } from "../../src/nebius/client.ts";
 import { exportGitHubIssueMarkdown, exportHtmlReport } from "../../src/report/export.ts";
 import type { ReproReport } from "../../src/types.ts";
@@ -168,4 +168,41 @@ test("Nebius client JSON parser, missing-key guard, and XSS-safe HTML/Markdown e
   assert.ok(html.includes("&lt;script&gt;alert(1)&lt;/script&gt;"));
   const md = exportGitHubIssueMarkdown(sampleReport);
   assert.ok(md.includes("RED→GREEN=YES (GREEN)"));
+});
+
+test("multi-file repo collector reads all 11 MIT TodoMVC modules and replay wrapper records a valid MP4", async () => {
+  const ossDir = path.join(ROOT, "benchmarks/oss/oss_01_todomvc_clear_completed");
+  const collected = collectRepoSources(ossDir);
+  assert.equal(collected.isDirectory, true);
+  assert.ok(collected.files.length >= 10);
+  assert.ok(collected.files.some((f) => f.relPath === "controller.js"));
+
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pr-vid-wrap-"));
+  try {
+    const scriptPath = path.join(tmp, "mini.py");
+    const mp4Out = path.join(tmp, "replay.mp4");
+    fs.writeFileSync(
+      scriptPath,
+      [
+        "import sys",
+        "from playwright.sync_api import sync_playwright",
+        "with sync_playwright() as p:",
+        "    b = p.chromium.launch(headless=True)",
+        "    ctx = b.new_context()",
+        "    page = ctx.new_page()",
+        "    page.goto(sys.argv[1])",
+        "    page.wait_for_timeout(200)",
+        "    ctx.close()",
+        "    b.close()",
+      ].join("\n"),
+      "utf8",
+    );
+    const url = pathToFileURL(path.join(ossDir, "index.html")).href;
+    const res = await executePlaywrightScript(scriptPath, url, 25, mp4Out);
+    assert.equal(res.exitCode, 0, `Replay wrapper failed: ${res.stderr}`);
+    assert.equal(res.replayVideoPath, mp4Out);
+    assert.ok(fs.existsSync(mp4Out) && fs.statSync(mp4Out).size > 500);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 });
