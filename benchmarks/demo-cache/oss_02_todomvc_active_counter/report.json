@@ -1,0 +1,224 @@
+{
+  "schemaVersion": "1.0.0",
+  "generatedAt": "2026-12-26T20:53:40.020Z",
+  "mode": "pixelrepro_agent",
+  "modelsUsed": {
+    "vlModel": "nvidia/Nemotron-3.5-Super-VL",
+    "fastModel": "nvidia/Nemotron-3_5-Lightning"
+  },
+  "apiCalls": 2,
+  "tokenUsage": {
+    "promptTokens": 17424,
+    "completionTokens": 2990,
+    "reasoningTokens": 2100,
+    "videoTokens": 1083,
+    "totalTokens": 20414
+  },
+  "latencyMs": 20063,
+  "status": "bug_reproducible",
+  "statusReason": "The active item counter shows the total number of todos instead of the number of active (uncompleted) todos. After completing all todos, the counter still displays \"2 items left\" instead of \"0 items left\".",
+  "videoInfo": {
+    "durationSec": 6.92,
+    "width": 1024,
+    "height": 640,
+    "sizeBytes": 44635,
+    "audioStripped": true,
+    "metadataStripped": true,
+    "transcoded": false
+  },
+  "domGroundTruth": {
+    "title": "TodoMVC: JavaScript Es5",
+    "hasPasswordInput": false,
+    "looksLikeLoginWall": false,
+    "visibleHeadings": [
+      "todos"
+    ],
+    "interactiveElements": [
+      {
+        "tag": "input",
+        "id": "",
+        "name": "",
+        "testId": "",
+        "type": "",
+        "role": "",
+        "text": "",
+        "placeholder": "What needs to be done?",
+        "visible": true,
+        "selectorHint": "input"
+      },
+      {
+        "tag": "input",
+        "id": "",
+        "name": "",
+        "testId": "",
+        "type": "checkbox",
+        "role": "",
+        "text": "on",
+        "placeholder": "",
+        "visible": false,
+        "selectorHint": "input:has-text(\"on\")"
+      },
+      {
+        "tag": "a",
+        "id": "",
+        "name": "",
+        "testId": "",
+        "type": "",
+        "role": "",
+        "text": "All",
+        "placeholder": "",
+        "visible": false,
+        "selectorHint": "a:has-text(\"All\")"
+      },
+      {
+        "tag": "a",
+        "id": "",
+        "name": "",
+        "testId": "",
+        "type": "",
+        "role": "",
+        "text": "Active",
+        "placeholder": "",
+        "visible": false,
+        "selectorHint": "a:has-text(\"Active\")"
+      },
+      {
+        "tag": "a",
+        "id": "",
+        "name": "",
+        "testId": "",
+        "type": "",
+        "role": "",
+        "text": "Completed",
+        "placeholder": "",
+        "visible": false,
+        "selectorHint": "a:has-text(\"Completed\")"
+      },
+      {
+        "tag": "button",
+        "id": "",
+        "name": "",
+        "testId": "",
+        "type": "",
+        "role": "",
+        "text": "",
+        "placeholder": "",
+        "visible": false,
+        "selectorHint": "button"
+      },
+      {
+        "tag": "a",
+        "id": "",
+        "name": "",
+        "testId": "",
+        "type": "",
+        "role": "",
+        "text": "Oscar Godson",
+        "placeholder": "",
+        "visible": true,
+        "selectorHint": "a:has-text(\"Oscar Godson\")"
+      },
+      {
+        "tag": "a",
+        "id": "",
+        "name": "",
+        "testId": "",
+        "type": "",
+        "role": "",
+        "text": "Christoph Burgmer",
+        "placeholder": "",
+        "visible": true,
+        "selectorHint": "a:has-text(\"Christoph Burgmer\")"
+      },
+      {
+        "tag": "a",
+        "id": "",
+        "name": "",
+        "testId": "",
+        "type": "",
+        "role": "",
+        "text": "TodoMVC",
+        "placeholder": "",
+        "visible": true,
+        "selectorHint": "a:has-text(\"TodoMVC\")"
+      }
+    ],
+    "url": "file:///Users/muhammadegaa/code/nebiushack-alt/benchmarks/oss/oss_02_todomvc_active_counter/index.html"
+  },
+  "videoObservation": {
+    "observedSteps": [
+      "User types \"Write tests\" and presses Enter, counter shows \"1 item left\"",
+      "User types \"Record demo\" and presses Enter, counter shows \"2 items left\"",
+      "User checks the checkbox for \"Write tests\", counter still shows \"2 items left\" (should be 1)",
+      "User checks the checkbox for \"Record demo\", counter still shows \"2 items left\" (should be 0)"
+    ],
+    "typedInputs": [],
+    "visualSymptom": "The todo count footer displays the total number of items rather than the number of active (uncompleted) items, so it never decreases when todos are marked complete.",
+    "appearsToShowBug": true,
+    "appearsAuthenticatedInVideo": false,
+    "confidence": "high"
+  },
+  "observedSteps": [
+    "User types \"Write tests\" and presses Enter, counter shows \"1 item left\"",
+    "User types \"Record demo\" and presses Enter, counter shows \"2 items left\"",
+    "User checks the checkbox for \"Write tests\", counter still shows \"2 items left\" (should be 1)",
+    "User checks the checkbox for \"Record demo\", counter still shows \"2 items left\" (should be 0)"
+  ],
+  "bugSummary": "The todo count footer displays the total number of items rather than the number of active (uncompleted) items, so it never decreases when todos are marked complete.",
+  "rootCause": "In controller.js, the _updateCount method passes todos.total to the view's updateElementCount command, but the template's itemCounter expects the number of active todos. It should pass todos.active instead.",
+  "playwrightScript": "import sys\nfrom playwright.sync_api import sync_playwright\n\ndef main():\n    url = sys.argv[1]\n\n    with sync_playwright() as p:\n        browser = p.chromium.launch(headless=True)\n        page = browser.new_page(viewport={\"width\": 1024, \"height\": 640})\n\n        try:\n            page.goto(url)\n\n            # Add first todo\n            page.fill('input.new-todo', 'Write tests')\n            page.press('input.new-todo', 'Enter')\n            page.wait_for_timeout(500)\n\n            counter = page.text_content('.todo-count')\n            assert '1 item left' in counter, f\"Expected '1 item left' after adding first todo, got: {counter}\"\n\n            # Add second todo\n            page.fill('input.new-todo', 'Record demo')\n            page.press('input.new-todo', 'Enter')\n            page.wait_for_timeout(500)\n\n            counter = page.text_content('.todo-count')\n            assert '2 items left' in counter, f\"Expected '2 items left' after adding second todo, got: {counter}\"\n\n            # Complete first todo\n            page.click('.todo-list li:first-child .toggle')\n            page.wait_for_timeout(500)\n\n            counter = page.text_content('.todo-count')\n            assert '1 item left' in counter, f\"Expected '1 item left' after completing first todo, got: {counter}\"\n\n            # Complete second todo\n            page.click('.todo-list li:last-child .toggle')\n            page.wait_for_timeout(500)\n\n            counter = page.text_content('.todo-count')\n            assert '0 items left' in counter, f\"Expected '0 items left' after completing all todos, got: {counter}\"\n\n            print(\"All assertions passed!\")\n\n        finally:\n            browser.close()\n\nif __name__ == \"__main__\":\n    main()",
+  "proposedPatch": {
+    "fileName": "controller.js",
+    "search": "self.view.render(\"updateElementCount\", todos.total);",
+    "replace": "self.view.render(\"updateElementCount\", todos.active);",
+    "explanation": "The _updateCount method was passing the total todo count to the item counter template, which expects the number of active (uncompleted) todos. Changing todos.total to todos.active makes the counter correctly reflect remaining work."
+  },
+  "selfHealHistory": [
+    {
+      "attempt": 1,
+      "execution": {
+        "exitCode": 1,
+        "durationMs": 3267,
+        "stdout": "",
+        "stderr": "Traceback (most recent call last):\n  File \"/var/folders/vf/t88mkp6x71d643rt5gvyzdk00000gn/T/pr-replay-10iiebvp/run_with_video.py\", line 43, in <module>\n    runpy.run_path(_target_script, run_name=\"__main__\")\n    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"<frozen runpy>\", line 294, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"/var/folders/vf/t88mkp6x71d643rt5gvyzdk00000gn/T/pixelrepro-run-x1pjNZ/repro_test.py\", line 50, in <module>\n    main()\n    ~~~~^^\n  File \"/var/folders/vf/t88mkp6x71d643rt5gvyzdk00000gn/T/pixelrepro-run-x1pjNZ/repro_test.py\", line 35, in main\n    assert '1 item left' in counter, f\"Expected '1 item left' after completing first todo, got: {counter}\"\n           ^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: Expected '1 item left' after completing first todo, got: 2 items left\n",
+        "timedOut": false,
+        "replayVideoPath": "/Users/muhammadegaa/code/nebiushack-alt/eval/results/oss/oss_02_todomvc_active_counter/repro_broken.mp4"
+      },
+      "triageVerdict": "real_bug_reproduced",
+      "triageModel": "nvidia/Nemotron-3_5-Lightning",
+      "triageReason": "The test asserts the correct active‑item count after completing a todo, but the app reports the total count (2 items left) because controller.js passes todos.total instead of todos.active, reproducing the described bug.",
+      "healed": false
+    }
+  ],
+  "selfHealSavedCase": false,
+  "reproductionVerifiedOnBroken": true,
+  "patchVerification": {
+    "patchApplied": true,
+    "fixedRun": {
+      "exitCode": 0,
+      "durationMs": 3939,
+      "stdout": "All assertions passed!\n",
+      "stderr": "",
+      "timedOut": false,
+      "replayVideoPath": "/Users/muhammadegaa/code/nebiushack-alt/eval/results/oss/oss_02_todomvc_active_counter/repro_fixed.mp4"
+    },
+    "verifiedRedToGreen": true
+  },
+  "artifacts": {
+    "sourceFilesRead": [
+      "app.js",
+      "base.css",
+      "base.js",
+      "controller.js",
+      "helpers.js",
+      "index.css",
+      "index.html",
+      "model.js",
+      "store.js",
+      "template.js",
+      "view.js"
+    ],
+    "brokenReplayVideoPath": "/Users/muhammadegaa/code/nebiushack-alt/eval/results/oss/oss_02_todomvc_active_counter/repro_broken.mp4",
+    "fixedReplayVideoPath": "/Users/muhammadegaa/code/nebiushack-alt/eval/results/oss/oss_02_todomvc_active_counter/repro_fixed.mp4"
+  }
+}

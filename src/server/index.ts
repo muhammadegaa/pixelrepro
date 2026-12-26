@@ -18,8 +18,10 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { runPixelReproPipeline } from "../agent/pipeline.ts";
 import { MissingNebiusApiKeyError, NebiusClient } from "../nebius/client.ts";
+import { clonePublicGitHubRepo } from "../repo/github.ts";
 import { exportGitHubIssueMarkdown, exportHtmlReport } from "../report/export.ts";
 import type { ReproReport } from "../types.ts";
+import { cleanupTempWorkDir, createTempWorkDir } from "../video/normalize.ts";
 
 const ROOT = process.cwd();
 const WEB_DIR = path.join(ROOT, "src/web");
@@ -324,6 +326,7 @@ async function handleCustomUploadRun(req: http.IncomingMessage, res: http.Server
     videoBase64: string;
     videoExt?: string;
     targetUrl?: string;
+    githubUrl?: string;
     sourceCode?: string;
     sourceFileName?: string;
   }>(req);
@@ -337,6 +340,7 @@ async function handleCustomUploadRun(req: http.IncomingMessage, res: http.Server
   const runId = `custom_${Date.now()}_${crypto.randomBytes(3).toString("hex")}`;
   const artifactsDir = path.join(RUNS_DIR, runId);
   fs.mkdirSync(artifactsDir, { recursive: true });
+  const tempCloneRoot = body.githubUrl?.trim() ? createTempWorkDir("pixelrepro-gh-") : "";
 
   try {
     const ext = (body.videoExt || ".mp4").replace(/[^a-z0-9.]/gi, "") || ".mp4";
@@ -345,9 +349,18 @@ async function handleCustomUploadRun(req: http.IncomingMessage, res: http.Server
     fs.writeFileSync(rawVideoPath, Buffer.from(base64Clean, "base64"));
 
     let sourcePath: string | undefined;
+    let entryRelPath: string | undefined;
     let targetUrl = (body.targetUrl ?? "").trim();
 
-    if (body.sourceCode?.trim()) {
+    if (body.githubUrl?.trim()) {
+      sendEvent("progress", { stage: "normalize", message: `Shallow-cloning public GitHub repo ${body.githubUrl.trim()}...` });
+      const cloned = await clonePublicGitHubRepo(body.githubUrl.trim(), tempCloneRoot);
+      sourcePath = cloned.repoDir;
+      entryRelPath = cloned.entryRelPath || undefined;
+      if (!targetUrl && cloned.entryRelPath) {
+        targetUrl = pathToFileURL(path.join(cloned.repoDir, cloned.entryRelPath)).href;
+      }
+    } else if (body.sourceCode?.trim()) {
       const safeName = path.basename(body.sourceFileName || "app.html").replace(/[^a-zA-Z0-9._-]/g, "_") || "app.html";
       sourcePath = path.join(artifactsDir, safeName);
       fs.writeFileSync(sourcePath, body.sourceCode, "utf8");
@@ -355,7 +368,7 @@ async function handleCustomUploadRun(req: http.IncomingMessage, res: http.Server
     }
 
     if (!targetUrl) {
-      throw new Error("Provide either a target URL or paste HTML source code to test against.");
+      throw new Error("Provide a target live URL, a public GitHub repo URL (with an index.html), or pasted HTML source.");
     }
 
     const client = new NebiusClient();
@@ -366,6 +379,7 @@ async function handleCustomUploadRun(req: http.IncomingMessage, res: http.Server
       videoPath: rawVideoPath,
       targetUrl,
       sourcePath,
+      entryRelPath,
       artifactsDir,
       nebiusClient: client,
       onProgress: (ev) => sendEvent("progress", ev),
@@ -384,6 +398,7 @@ async function handleCustomUploadRun(req: http.IncomingMessage, res: http.Server
   } catch (err) {
     sendEvent("error", { error: err instanceof Error ? err.message : String(err) });
   } finally {
+    if (tempCloneRoot) cleanupTempWorkDir(tempCloneRoot);
     res.end();
   }
 }

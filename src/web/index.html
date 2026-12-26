@@ -275,9 +275,9 @@
           <div class="kpi-delta">Zero hallucinated bugs on clean/login clips</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-num">16.8s</div>
-          <div class="kpi-title">11-File TodoMVC RED &rarr; GREEN</div>
-          <div class="kpi-delta">Localized <code>controller.js</code> from 55 KB MP4</div>
+          <div class="kpi-num emerald">2/2</div>
+          <div class="kpi-title">11-File TodoMVC OSS RED &rarr; GREEN</div>
+          <div class="kpi-delta">+50 pp lift from high-res final-frame fusion</div>
         </div>
       </div>
 
@@ -325,16 +325,21 @@
         <div class="form-grid">
           <div>
             <label class="field-label" for="upload-title">Issue Title (optional)</label>
-            <input id="upload-title" type="text" placeholder="e.g. Discount fails to update after adding item" />
+            <input id="upload-title" type="text" placeholder="e.g. Clear completed deletes active task" />
           </div>
           <div>
-            <label class="field-label" for="upload-url">Target Live URL (optional if HTML provided)</label>
-            <input id="upload-url" type="text" placeholder="https://app.example.com/checkout" />
+            <label class="field-label" for="upload-url">Target Live URL (optional if repo/HTML given)</label>
+            <input id="upload-url" type="text" placeholder="https://app.example.com" />
           </div>
         </div>
 
-        <label class="field-label" for="upload-source">Application Source HTML/JS (optional — enables root cause &amp; RED&rarr;GREEN auto-patch)</label>
-        <textarea id="upload-source" rows="6" placeholder="Paste single-file HTML/JS source to enable isolated auto-patching..."></textarea>
+        <div>
+          <label class="field-label" for="upload-github">Public GitHub Repo URL (optional &mdash; multi-file 1M-context repo analysis)</label>
+          <input id="upload-github" type="text" placeholder="https://github.com/owner/repo (or /tree/main/subdir)" />
+        </div>
+
+        <label class="field-label" for="upload-source">Or Paste Source HTML/JS (optional &mdash; used if no GitHub URL)</label>
+        <textarea id="upload-source" rows="5" placeholder="Paste single-file HTML/JS source to enable isolated auto-patching..."></textarea>
       </div>
 
       <div class="modal-foot">

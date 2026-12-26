@@ -77,7 +77,40 @@ export function cleanupTempWorkDir(dir: string): boolean {
   return !fs.existsSync(dir);
 }
 
-export async function normalizeBugVideo(inputPath: string, runDir: string): Promise<NormalizedVideoInfo> {
+export async function extractFinalFramePng(videoPath: string, durationSec: number, outPngPath: string): Promise<string | undefined> {
+  const seekSec = Math.max(0, Number((Math.max(0.1, durationSec) - 0.25).toFixed(2)));
+  try {
+    await execFileAsync("ffmpeg", [
+      "-y", "-v", "error",
+      "-ss", String(seekSec),
+      "-i", videoPath,
+      "-frames:v", "1",
+      outPngPath,
+    ]);
+    if (fs.existsSync(outPngPath) && fs.statSync(outPngPath).size > 200) {
+      return outPngPath;
+    }
+  } catch {
+    // Fallback to -sseof if duration seek landed right past EOF
+  }
+  try {
+    await execFileAsync("ffmpeg", [
+      "-y", "-v", "error",
+      "-sseof", "-0.2",
+      "-i", videoPath,
+      "-frames:v", "1",
+      outPngPath,
+    ]);
+    if (fs.existsSync(outPngPath) && fs.statSync(outPngPath).size > 200) {
+      return outPngPath;
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
+export async function normalizeBugVideo(inputPath: string, runDir: string): Promise<NormalizedVideoInfo & { finalFramePath?: string }> {
   const before = await probeVideo(inputPath);
   const outputPath = path.join(runDir, "normalized_bug.mp4");
 
@@ -129,9 +162,15 @@ export async function normalizeBugVideo(inputPath: string, runDir: string): Prom
   }
 
   const after = await probeVideo(outputPath);
+  const finalFramePath = await extractFinalFramePng(
+    outputPath,
+    after.durationSec,
+    path.join(runDir, "final_frame.png"),
+  );
   return {
     originalPath: inputPath,
     normalizedPath: outputPath,
+    finalFramePath,
     durationSec: Number(after.durationSec.toFixed(2)),
     width: after.width,
     height: after.height,

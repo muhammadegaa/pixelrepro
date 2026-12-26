@@ -337,6 +337,7 @@ $("btn-run-upload").addEventListener("click", async () => {
       videoBase64: base64,
       videoExt: ext,
       targetUrl: $("upload-url").value,
+      githubUrl: $("upload-github").value,
       sourceCode: $("upload-source").value,
       sourceFileName: "app.html",
     });

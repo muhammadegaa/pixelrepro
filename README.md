@@ -31,6 +31,7 @@ Evaluated on **12 real headless Chromium browser cases** (`6 dev` + `6 SHA-256 l
 | **Blind `heldout` (n=6)** | Control Abstention (`no_bug` + `login`) | 100.0% (2/2) | **100.0% (2/2)** | 0.0 pp |
 | **Combined (n=12)** | Verified Bug Reproduction (`RED` → `GREEN`) | 50.0% (4/8) | **100.0% (8/8)** | **+50.0 pp** |
 | **Combined (n=12)** | Auto-Patch Verification (`RED` → `GREEN`) | 25.0% (2/8) | **87.5% (7/8)** | **+62.5 pp** |
+| **11-File MIT TodoMVC OSS (n=2)** | Multi-File `RED` → `GREEN` (Final-Frame Fusion) | 50.0% (`video_url` only) | **100.0% (2/2)** | **+50.0 pp** |
 
 ## Quickstart
 Requirements: Node.js 24+, Python 3.10+ with `playwright` (Chromium), FFmpeg/FFprobe.

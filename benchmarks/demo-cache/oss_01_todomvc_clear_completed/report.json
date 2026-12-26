@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0.0",
-  "generatedAt": "2026-12-26T12:49:54.245Z",
+  "generatedAt": "2026-12-26T20:53:45.856Z",
   "mode": "pixelrepro_agent",
   "modelsUsed": {
     "vlModel": "nvidia/Nemotron-3.5-Super-VL",
@@ -8,15 +8,15 @@
   },
   "apiCalls": 2,
   "tokenUsage": {
-    "promptTokens": 16642,
-    "completionTokens": 3686,
-    "reasoningTokens": 2867,
+    "promptTokens": 17459,
+    "completionTokens": 5918,
+    "reasoningTokens": 4848,
     "videoTokens": 1083,
-    "totalTokens": 20328
+    "totalTokens": 23377
   },
-  "latencyMs": 16837,
+  "latencyMs": 25903,
   "status": "bug_reproducible",
-  "statusReason": "The video shows the Clear Completed flow, but the controller's removeCompletedItems method queries for { completed: false } (active items) instead of { completed: true } (completed items), so it removes the wrong items.",
+  "statusReason": "The video shows a user adding two todos, marking both complete, then clicking 'Clear completed'. The items disappear from the list, but the 'Clear completed' button remains visible even though there are no completed items left. The root cause is in controller.js: removeCompletedItems() queries for { completed: false } (active items) instead of { completed: true } (completed items), so it removes the wrong items and the clear-completed button visibility logic never gets the correct completed count.",
   "videoInfo": {
     "durationSec": 6.64,
     "width": 1024,
@@ -147,48 +147,50 @@
   },
   "videoObservation": {
     "observedSteps": [
-      "User adds todo 'Buy milk'",
-      "User adds todo 'Ship hackathon demo'",
-      "User marks 'Buy milk' as completed by clicking its checkbox",
+      "User types 'Buy milk' and presses Enter to add a todo",
+      "User types 'Ship hackathon demo' and presses Enter to add a second todo",
+      "User clicks the checkbox on 'Buy milk' to mark it complete",
+      "User clicks the checkbox on 'Ship hackathon demo' to mark it complete",
       "User clicks the 'Clear completed' button",
-      "Expected: only completed 'Buy milk' is removed, active 'Ship hackathon demo' remains"
+      "The list empties but the 'Clear completed' button remains visible (should be hidden)"
     ],
     "typedInputs": [],
-    "visualSymptom": "Clear Completed removes active todos instead of completed todos because removeCompletedItems queries the model with { completed: false }.",
+    "visualSymptom": "Clear completed removes active items instead of completed items, and the Clear completed button stays visible after clearing all completed todos.",
     "appearsToShowBug": true,
     "appearsAuthenticatedInVideo": false,
     "confidence": "high"
   },
   "observedSteps": [
-    "User adds todo 'Buy milk'",
-    "User adds todo 'Ship hackathon demo'",
-    "User marks 'Buy milk' as completed by clicking its checkbox",
+    "User types 'Buy milk' and presses Enter to add a todo",
+    "User types 'Ship hackathon demo' and presses Enter to add a second todo",
+    "User clicks the checkbox on 'Buy milk' to mark it complete",
+    "User clicks the checkbox on 'Ship hackathon demo' to mark it complete",
     "User clicks the 'Clear completed' button",
-    "Expected: only completed 'Buy milk' is removed, active 'Ship hackathon demo' remains"
+    "The list empties but the 'Clear completed' button remains visible (should be hidden)"
   ],
-  "bugSummary": "Clear Completed removes active todos instead of completed todos because removeCompletedItems queries the model with { completed: false }.",
-  "rootCause": "In controller.js, Controller.prototype.removeCompletedItems calls self.model.read({ completed: false }, ...) which fetches active (uncompleted) items and removes them, instead of fetching completed items with { completed: true }.",
-  "playwrightScript": "import sys\nfrom playwright.sync_api import sync_playwright\n\ndef main():\n    url = sys.argv[1]\n    with sync_playwright() as p:\n        browser = p.chromium.launch(headless=True)\n        page = browser.new_page(viewport={'width': 1024, 'height': 640})\n        try:\n            page.goto(url)\n\n            # Add first todo\n            page.fill('input.new-todo', 'Buy milk')\n            page.press('input.new-todo', 'Enter')\n\n            # Add second todo\n            page.fill('input.new-todo', 'Ship hackathon demo')\n            page.press('input.new-todo', 'Enter')\n\n            # Mark first todo as completed\n            page.locator('.todo-list li').first.locator('.toggle').check()\n\n            # Click Clear completed\n            page.click('button.clear-completed')\n\n            # Verify completed item is removed and active item remains\n            page.wait_for_timeout(500)\n\n            remaining = page.locator('.todo-list li').count()\n            if remaining != 1:\n                raise AssertionError(f'Expected 1 todo remaining after Clear Completed, got {remaining}')\n\n            first_item_text = page.locator('.todo-list li').first.locator('label').text_content()\n            if first_item_text != 'Ship hackathon demo':\n                raise AssertionError(f'Expected remaining todo to be \"Ship hackathon demo\", got \"{first_item_text}\"')\n\n            print('PASS: Clear Completed correctly removed only the completed todo')\n        finally:\n            browser.close()\n\nif __name__ == '__main__':\n    main()",
+  "bugSummary": "Clear completed removes active items instead of completed items, and the Clear completed button stays visible after clearing all completed todos.",
+  "rootCause": "In controller.js, Controller.prototype.removeCompletedItems calls self.model.read({ completed: false }, ...) which fetches active (uncompleted) items to remove, instead of { completed: true } to fetch completed items. This means completed items are never actually removed from storage, and the completed count used to toggle the Clear completed button visibility stays incorrect.",
+  "playwrightScript": "import sys\nfrom playwright.sync_api import sync_playwright\n\ndef run(url):\n    with sync_playwright() as p:\n        browser = p.chromium.launch(headless=True)\n        page = browser.new_page(viewport={\"width\": 1024, \"height\": 640})\n        try:\n            page.goto(url)\n\n            # Add first todo\n            page.fill(\"input.new-todo\", \"Buy milk\")\n            page.press(\"input.new-todo\", \"Enter\")\n\n            # Add second todo\n            page.fill(\"input.new-todo\", \"Ship hackathon demo\")\n            page.press(\"input.new-todo\", \"Enter\")\n\n            # Verify 2 items left\n            assert page.locator(\".todo-count\").inner_text() == \"2 items left\", \"Expected 2 items left after adding two todos\"\n\n            # Mark first item complete\n            page.locator(\".todo-list li\").first.locator(\".toggle\").click()\n\n            # Mark second item complete\n            page.locator(\".todo-list li\").last.locator(\".toggle\").click()\n\n            # Verify 0 items left\n            assert page.locator(\".todo-count\").inner_text() == \"0 items left\", \"Expected 0 items left after completing both todos\"\n\n            # Verify clear completed button is visible\n            assert page.locator(\".clear-completed\").is_visible(), \"Clear completed button should be visible when completed items exist\"\n\n            # Click clear completed\n            page.click(\".clear-completed\")\n\n            # Verify list is empty\n            assert page.locator(\".todo-list li\").count() == 0, \"Expected empty todo list after clearing completed\"\n\n            # Verify clear completed button is hidden (no completed items remain)\n            assert not page.locator(\".clear-completed\").is_visible(), \"Clear completed button should be hidden when no completed items remain\"\n\n            print(\"All assertions passed!\")\n        finally:\n            browser.close()\n\nif __name__ == \"__main__\":\n    run(sys.argv[1])",
   "proposedPatch": {
     "fileName": "controller.js",
     "search": "self.model.read({ completed: false }, function (data) {\n            data.forEach(function (item) {\n                self.removeItem(item.id);\n            });\n        });",
     "replace": "self.model.read({ completed: true }, function (data) {\n            data.forEach(function (item) {\n                self.removeItem(item.id);\n            });\n        });",
-    "explanation": "Changed the query from { completed: false } to { completed: true } so that removeCompletedItems fetches and removes completed todos instead of active todos."
+    "explanation": "Changes the query in removeCompletedItems from { completed: false } to { completed: true } so that completed items are fetched and removed from storage, rather than active items. This ensures the Clear completed button actually removes completed todos and the completed count drops to zero, allowing the button visibility toggle to hide it correctly."
   },
   "selfHealHistory": [
     {
       "attempt": 1,
       "execution": {
         "exitCode": 1,
-        "durationMs": 2475,
+        "durationMs": 2099,
         "stdout": "",
-        "stderr": "Traceback (most recent call last):\n  File \"/var/folders/vf/t88mkp6x71d643rt5gvyzdk00000gn/T/pr-replay-r80cpicj/run_with_video.py\", line 43, in <module>\n    runpy.run_path(_target_script, run_name=\"__main__\")\n    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"<frozen runpy>\", line 294, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"/var/folders/vf/t88mkp6x71d643rt5gvyzdk00000gn/T/pixelrepro-run-SXvEWG/repro_test.py\", line 42, in <module>\n    main()\n    ~~~~^^\n  File \"/var/folders/vf/t88mkp6x71d643rt5gvyzdk00000gn/T/pixelrepro-run-SXvEWG/repro_test.py\", line 35, in main\n    raise AssertionError(f'Expected remaining todo to be \"Ship hackathon demo\", got \"{first_item_text}\"')\nAssertionError: Expected remaining todo to be \"Ship hackathon demo\", got \"Buy milk\"\n",
+        "stderr": "Traceback (most recent call last):\n  File \"/var/folders/vf/t88mkp6x71d643rt5gvyzdk00000gn/T/pr-replay-pe_qtpfx/run_with_video.py\", line 43, in <module>\n    runpy.run_path(_target_script, run_name=\"__main__\")\n    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"<frozen runpy>\", line 294, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"/var/folders/vf/t88mkp6x71d643rt5gvyzdk00000gn/T/pixelrepro-run-fCnSYU/repro_test.py\", line 48, in <module>\n    run(sys.argv[1])\n    ~~~^^^^^^^^^^^^^\n  File \"/var/folders/vf/t88mkp6x71d643rt5gvyzdk00000gn/T/pixelrepro-run-fCnSYU/repro_test.py\", line 38, in run\n    assert page.locator(\".todo-list li\").count() == 0, \"Expected empty todo list after clearing completed\"\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: Expected empty todo list after clearing completed\n",
         "timedOut": false,
         "replayVideoPath": "/Users/muhammadegaa/code/nebiushack-alt/eval/results/oss/oss_01_todomvc_clear_completed/repro_broken.mp4"
       },
       "triageVerdict": "real_bug_reproduced",
       "triageModel": "nvidia/Nemotron-3_5-Lightning",
-      "triageReason": "Clear Completed removed the active todo 'Ship hackathon demo' instead of the completed todo, confirming the model query bug in removeCompletedItems.",
+      "triageReason": "The test asserts the todo list becomes empty after clearing completed items, but due to the bug the active items are removed instead, leaving completed items and failing the assertion, thus reproducing the actual application bug.",
       "healed": false
     }
   ],
@@ -198,8 +200,8 @@
     "patchApplied": true,
     "fixedRun": {
       "exitCode": 0,
-      "durationMs": 2440,
-      "stdout": "PASS: Clear Completed correctly removed only the completed todo\n",
+      "durationMs": 2205,
+      "stdout": "All assertions passed!\n",
       "stderr": "",
       "timedOut": false,
       "replayVideoPath": "/Users/muhammadegaa/code/nebiushack-alt/eval/results/oss/oss_01_todomvc_clear_completed/repro_fixed.mp4"

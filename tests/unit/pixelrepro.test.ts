@@ -9,6 +9,7 @@ import { pathToFileURL } from "node:url";
 import { scoreEvalResults, type BenchmarkManifest, type EvalResultFile } from "../../eval/score.ts";
 import { collectRepoSources, executePlaywrightScript, resolvePythonBin } from "../../src/agent/pipeline.ts";
 import { extractJsonObject, MissingNebiusApiKeyError, NebiusClient } from "../../src/nebius/client.ts";
+import { parseGitHubRepoUrl } from "../../src/repo/github.ts";
 import { exportGitHubIssueMarkdown, exportHtmlReport } from "../../src/report/export.ts";
 import type { ReproReport } from "../../src/types.ts";
 import { cleanupTempWorkDir, createTempWorkDir, normalizeBugVideo } from "../../src/video/normalize.ts";
@@ -41,7 +42,7 @@ test("12-case benchmark manifest and blind heldout SHA-256 lock are intact", () 
   }
 });
 
-test("video normalizer strips audio/metadata cleanly and deletes temp dir", async () => {
+test("video normalizer strips audio/metadata, extracts crisp final PNG frame, and deletes temp dir", async () => {
   const tmp = createTempWorkDir("pr-norm-test-");
   try {
     const srcMp4 = path.join(ROOT, "benchmarks/videos/dev/dev_01_cart_promo_desync.mp4");
@@ -50,9 +51,31 @@ test("video normalizer strips audio/metadata cleanly and deletes temp dir", asyn
     assert.equal(info.metadataStripped, true);
     assert.ok(info.sizeBytes > 1000);
     assert.ok(info.width <= 1280 && info.height <= 720);
+    assert.ok(info.finalFramePath && fs.existsSync(info.finalFramePath) && fs.statSync(info.finalFramePath).size > 1000);
   } finally {
     assert.equal(cleanupTempWorkDir(tmp), true);
   }
+});
+
+test("parseGitHubRepoUrl parses valid repos & /tree subpaths and blocks unsafe URLs", () => {
+  assert.deepEqual(parseGitHubRepoUrl("https://github.com/tastejs/todomvc"), {
+    owner: "tastejs",
+    repo: "todomvc",
+    cloneUrl: "https://github.com/tastejs/todomvc.git",
+    branch: undefined,
+    subpath: undefined,
+  });
+  assert.deepEqual(parseGitHubRepoUrl("https://github.com/tastejs/todomvc/tree/master/examples/javascript-es5/dist"), {
+    owner: "tastejs",
+    repo: "todomvc",
+    cloneUrl: "https://github.com/tastejs/todomvc.git",
+    branch: "master",
+    subpath: "examples/javascript-es5/dist",
+  });
+  assert.throws(() => parseGitHubRepoUrl("file:///etc/passwd"));
+  assert.throws(() => parseGitHubRepoUrl("https://evil.com/foo/bar"));
+  assert.throws(() => parseGitHubRepoUrl("https://github.com/-bad/repo"));
+  assert.throws(() => parseGitHubRepoUrl("https://github.com/a/b/tree/main/../../etc"));
 });
 
 test("Playwright DOM inspector detects normal app vs login wall accurately", () => {

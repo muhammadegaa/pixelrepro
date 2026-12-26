@@ -298,7 +298,7 @@ export async function runPixelReproPipeline(input: PipelineInput): Promise<Repro
       inspectLiveDom(input.targetUrl, path.join(runDir, "dom")),
     ]);
 
-    const { originalPath: _orig, normalizedPath, ...publicVideoInfo } = videoInfo;
+    const { originalPath: _orig, normalizedPath, finalFramePath, ...publicVideoInfo } = videoInfo;
     const { initialScreenshotPath: _initShot, ...publicDom } = dom;
 
     const repoSources = collectRepoSources(input.sourcePath);
@@ -307,29 +307,42 @@ export async function runPixelReproPipeline(input: PipelineInput): Promise<Repro
 
     emit(
       "video_synthesis",
-      `NVIDIA Nemotron 3.5 Super VL watching raw video (${(videoInfo.sizeBytes / 1024).toFixed(0)} KB) + ${repoSources.files.length} source file(s)...`,
+      `NVIDIA Nemotron 3.5 Super VL watching raw video (${(videoInfo.sizeBytes / 1024).toFixed(0)} KB) + crisp final frame + ${repoSources.files.length} source file(s)...`,
     );
 
-    const synthParts: ChatMessage["content"] = [
-      {
-        type: "text",
-        text: [
-          `Watch this raw screen recording (.mp4) carefully and cross-reference the exact user interactions against the Live DOM ground truth and source code below.`,
-          `When proposing a patch in a multi-file repo, set "fileName" to the EXACT relative file path from the "--- FILE: <path> ---" header.`,
-          ``,
-          `--- LIVE DOM GROUND TRUTH (${dom.url}) ---`,
-          JSON.stringify(publicDom, null, 2),
-          sourceBundle ? `\n--- APPLICATION REPOSITORY SOURCE (${repoSources.files.length} file(s)) ---${sourceBundle}` : "",
-        ].join("\n"),
-      },
-      {
-        type: "video_url",
-        video_url: { url: fileToDataUrl(normalizedPath, "video/mp4") },
-      },
-      { type: "text", text: "Return strict JSON only." },
-    ];
+    const buildSynthParts = (includeFinalImage: boolean): ChatMessage["content"] => {
+      const parts: ChatMessage["content"] = [
+        {
+          type: "text",
+          text: [
+            `Watch this raw screen recording (.mp4) carefully and cross-reference EVERY exact user interaction and UI detail (including small counters, footers, badges, totals, and checkboxes) against the Live DOM ground truth and repository source code below.`,
+            `When proposing a patch in a multi-file repo, set "fileName" to the EXACT relative file path from the "--- FILE: <path> ---" header.`,
+            ``,
+            `--- LIVE DOM GROUND TRUTH (${dom.url}) ---`,
+            JSON.stringify(publicDom, null, 2),
+            sourceBundle ? `\n--- APPLICATION REPOSITORY SOURCE (${repoSources.files.length} file(s)) ---${sourceBundle}` : "",
+          ].join("\n"),
+        },
+        {
+          type: "video_url",
+          video_url: { url: fileToDataUrl(normalizedPath, "video/mp4") },
+        },
+      ];
+      if (includeFinalImage && finalFramePath && fs.existsSync(finalFramePath)) {
+        parts.push({
+          type: "text",
+          text: "Full-resolution PNG snapshot of the FINAL frame at the end of the recording (inspect small text, counters, checkboxes, and totals closely against the code):",
+        });
+        parts.push({
+          type: "image_url",
+          image_url: { url: fileToDataUrl(finalFramePath, "image/png") },
+        });
+      }
+      parts.push({ type: "text", text: "Return strict JSON only." });
+      return parts;
+    };
 
-    const synthRes = await client.chatCompletionJson<{
+    type SynthPayload = {
       status?: string;
       statusReason?: string;
       observedSteps?: string[];
@@ -337,17 +350,39 @@ export async function runPixelReproPipeline(input: PipelineInput): Promise<Repro
       rootCause?: string;
       playwrightScript?: string;
       proposedPatch?: MinimalPatch | null;
-    }>(
-      [
-        { role: "system", content: SYNTHESIS_SYSTEM_PROMPT },
-        { role: "user", content: synthParts },
-      ],
-      {
-        model: client.vlModelId,
-        temperature: 0.0,
-        maxTokens: 8192,
-      },
-    );
+    };
+
+    let synthRes;
+    try {
+      synthRes = await client.chatCompletionJson<SynthPayload>(
+        [
+          { role: "system", content: SYNTHESIS_SYSTEM_PROMPT },
+          { role: "user", content: buildSynthParts(true) },
+        ],
+        {
+          model: client.vlModelId,
+          temperature: 0.0,
+          maxTokens: 8192,
+        },
+      );
+    } catch (err) {
+      // If an endpoint rejects mixed video_url + image_url in one prompt, gracefully retry video_url only
+      if (finalFramePath && /400|image|video|multimodal/i.test(err instanceof Error ? err.message : String(err))) {
+        synthRes = await client.chatCompletionJson<SynthPayload>(
+          [
+            { role: "system", content: SYNTHESIS_SYSTEM_PROMPT },
+            { role: "user", content: buildSynthParts(false) },
+          ],
+          {
+            model: client.vlModelId,
+            temperature: 0.0,
+            maxTokens: 8192,
+          },
+        );
+      } else {
+        throw err;
+      }
+    }
     apiCalls += synthRes.apiCalls;
     totalUsage = addUsage(totalUsage, synthRes.totalUsage);
 

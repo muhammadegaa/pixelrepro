@@ -15,13 +15,14 @@
   - **Live Blind `heldout` (n=6, ALL GATES PASSED):** **100.0% (4/4)** verified reproduction vs 75.0% baseline (**+25 pp**); **75.0% (3/4)** auto-patch RED→GREEN vs 50.0% baseline (**+25 pp**); **100.0% (2/2)** control abstention.
   - **Combined (12 cases):** **100.0% (8/8)** verified bug reproduction vs **50.0% (4/8)** single-shot baseline (**+50 pp**); **87.5% (7/8)** auto-patch RED→GREEN vs **25.0% (2/8)** baseline (**+62.5 pp**).
 - **Real 11-File Third-Party OSS Validation (`tastejs/todomvc`, MIT License):**
-  - `oss_01_todomvc_clear_completed`: Read all **11 source files**, localized `controller.js`, reproduced **RED** + patched **GREEN** + recorded **both RED & GREEN replay MP4s** in **16.8s**.
-  - `oss_02_todomvc_active_counter`: Honestly logged miss (tiny 14px gray footer text missed at low video-token resolution).
-- **Live Interactive Web App (`src/server/index.ts`, `src/web/*`, `Dockerfile`):**
-  - Built and visually verified in real Chromium (`http://127.0.0.1:3000`, zero console/network errors): 7 one-click presets + raw video upload, real-time SSE stage progress, **3-Panel Synchronized Video Proof Theater (Raw Customer MP4 | Live RED Repro MP4 | Live GREEN Patched MP4)**, minimal code diff viewer, runnable Playwright script, Lightning triage log, and 1-click `.py` / GitHub Issue `.md` / HTML exports.
-  - `npm run test:unit`: **6/6 tests pass** (including multi-file repo collector and `runpy` slow-mo replay MP4 recorder).
+  - **2/2 (100%) RED → GREEN verified** after adding High-Res Final-Frame Fusion (`video_url` + crisp `1024x640` final PNG frame): both `oss_01_todomvc_clear_completed` (25.9s) and `oss_02_todomvc_active_counter` (20.1s) read all 11 source files, localized `controller.js`, reproduced RED, patched GREEN, and recorded all 4 replay MP4s (up from 1/2 with `video_url` alone!).
+- **Public GitHub Repo Support (`src/repo/github.ts`):**
+  - Safe `https://github.com/owner/repo` (+ `/tree/branch/subdir`) shallow cloning wired into `+ New Video` modal with strict SSRF & path-traversal validation.
+- **YC-Grade Interactive Web App (`src/server/index.ts`, `src/web/*`, `Dockerfile`):**
+  - Rebuilt to Linear/Vercel obsidian monochrome workbench with pixel-aligned 3-Panel Synchronized Video Proof Theater above the fold, 4-tab IDE inspector, dedicated Benchmarks view, and drag-and-drop Upload + GitHub URL modal — visually verified in Chromium (0 console/network errors).
+  - `npm run test:unit`: **7/7 tests pass**.
 
 ## Next Milestones (Path to \$20,000 by 8 Mar 2027)
-1. **High-Res End-Frame Fusion:** Attach a crisp final PNG frame alongside `video_url` to catch small-font bugs like `oss_02` (14px counters) and expand real OSS test cases.
-2. **Public Deployment on Nebius AI Cloud:** Deploy the `Dockerfile` on Nebius AI Cloud (once Builder Program credits arrive) so judges have an instant public URL kept live through **9 Apr 2027**.
-3. **Demo Video & Devpost Package:** Record a tight <3-minute YouTube demo showing raw bug video → live 3-panel RED→GREEN proof theater on 11-file TodoMVC, plus Nebius product feedback and submission.
+1. **Push Public GitHub Repo:** Clean MIT repository with published benchmark tables and architecture diagram.
+2. **Public Deployment on Nebius AI Cloud:** Deploy the `Dockerfile` publicly (ideally on Nebius AI Cloud once Builder credits arrive) and keep live through **9 Apr 2027**.
+3. **Demo Video & Devpost Package:** Record a tight <3-minute YouTube demo showing raw bug video → live 3-panel RED→GREEN proof theater on 11-file TodoMVC + real Nebius API findings as feedback.
