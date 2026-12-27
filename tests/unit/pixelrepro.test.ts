@@ -10,6 +10,7 @@ import { scoreEvalResults, type BenchmarkManifest, type EvalResultFile } from ".
 import { collectRepoSources, executePlaywrightScript, resolvePythonBin } from "../../src/agent/pipeline.ts";
 import { extractJsonObject, MissingNebiusApiKeyError, NebiusClient } from "../../src/nebius/client.ts";
 import { parseGitHubRepoUrl } from "../../src/repo/github.ts";
+import { RunRateLimiter, validatePublicTargetUrl } from "../../src/server/security.ts";
 import { exportGitHubIssueMarkdown, exportHtmlReport } from "../../src/report/export.ts";
 import type { ReproReport } from "../../src/types.ts";
 import { cleanupTempWorkDir, createTempWorkDir, normalizeBugVideo } from "../../src/video/normalize.ts";
@@ -76,6 +77,31 @@ test("parseGitHubRepoUrl parses valid repos & /tree subpaths and blocks unsafe U
   assert.throws(() => parseGitHubRepoUrl("https://evil.com/foo/bar"));
   assert.throws(() => parseGitHubRepoUrl("https://github.com/-bad/repo"));
   assert.throws(() => parseGitHubRepoUrl("https://github.com/a/b/tree/main/../../etc"));
+});
+
+test("SSRF URL guard blocks private/localhost/file URLs and rate limiter enforces concurrency + hourly cap", () => {
+  assert.equal(validatePublicTargetUrl("https://example.com/checkout"), "https://example.com/checkout");
+  assert.throws(() => validatePublicTargetUrl("file:///etc/passwd"));
+  assert.throws(() => validatePublicTargetUrl("http://127.0.0.1:3000/"));
+  assert.throws(() => validatePublicTargetUrl("http://localhost:8080/"));
+  assert.throws(() => validatePublicTargetUrl("http://169.254.169.254/latest/meta-data/"));
+  assert.throws(() => validatePublicTargetUrl("http://192.168.1.5/admin"));
+
+  const limiter = new RunRateLimiter({ maxPerWindow: 2, windowMs: 60_000, maxConcurrent: 1 });
+  const a = limiter.acquire("1.2.3.4");
+  assert.equal(a.ok, true);
+  // Concurrent limit blocks second simultaneous run
+  const b = limiter.acquire("5.6.7.8");
+  assert.equal(b.ok, false);
+  if (a.ok) a.release();
+
+  const c = limiter.acquire("1.2.3.4");
+  assert.equal(c.ok, true);
+  if (c.ok) c.release();
+
+  // Third run from same IP within window blocked by hourly cap
+  const d = limiter.acquire("1.2.3.4");
+  assert.equal(d.ok, false);
 });
 
 test("Playwright DOM inspector detects normal app vs login wall accurately", () => {

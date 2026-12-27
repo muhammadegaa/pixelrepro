@@ -22,6 +22,7 @@ import { clonePublicGitHubRepo } from "../repo/github.ts";
 import { exportGitHubIssueMarkdown, exportHtmlReport } from "../report/export.ts";
 import type { ReproReport } from "../types.ts";
 import { cleanupTempWorkDir, createTempWorkDir } from "../video/normalize.ts";
+import { RunRateLimiter, validatePublicTargetUrl } from "./security.ts";
 
 const ROOT = process.cwd();
 const WEB_DIR = path.join(ROOT, "src/web");
@@ -142,6 +143,23 @@ interface StoredRun {
 }
 
 const runStore = new Map<string, StoredRun>();
+const rateLimiter = new RunRateLimiter();
+const MAX_STORED_DYNAMIC_RUNS = 20;
+
+function getClientIp(req: http.IncomingMessage): string {
+  const xff = req.headers["x-forwarded-for"];
+  if (typeof xff === "string" && xff.trim()) return xff.split(",")[0].trim();
+  return req.socket.remoteAddress ?? "unknown";
+}
+
+function pruneOldDynamicRuns() {
+  const dynamicIds = [...runStore.keys()].filter((id) => !id.startsWith("cached_"));
+  while (dynamicIds.length > MAX_STORED_DYNAMIC_RUNS) {
+    const oldest = dynamicIds.shift()!;
+    runStore.delete(oldest);
+    fs.rmSync(path.join(RUNS_DIR, oldest), { recursive: true, force: true });
+  }
+}
 
 function preloadCachedOssRuns() {
   for (const preset of PRESETS.filter((p) => p.id.startsWith("oss_"))) {
@@ -264,9 +282,24 @@ function initSse(res: http.ServerResponse) {
 }
 
 async function handlePresetRun(req: http.IncomingMessage, res: http.ServerResponse) {
-  const body = await readJsonBody<{ presetId: string }>(req);
+  const lease = rateLimiter.acquire(getClientIp(req));
+  if (!lease.ok) {
+    sendJson(res, lease.status, { error: lease.error });
+    return;
+  }
+
+  let body: { presetId: string };
+  try {
+    body = await readJsonBody<{ presetId: string }>(req);
+  } catch (err) {
+    lease.release();
+    sendJson(res, 400, { error: err instanceof Error ? err.message : "Invalid JSON body" });
+    return;
+  }
+
   const preset = PRESETS.find((p) => p.id === body.presetId);
   if (!preset) {
+    lease.release();
     sendJson(res, 404, { error: "Preset not found" });
     return;
   }
@@ -306,6 +339,7 @@ async function handlePresetRun(req: http.IncomingMessage, res: http.ServerRespon
       report,
     };
     runStore.set(runId, stored);
+    pruneOldDynamicRuns();
     sendEvent("result", serializeRunForClient(stored));
   } catch (err) {
     const msg =
@@ -316,12 +350,19 @@ async function handlePresetRun(req: http.IncomingMessage, res: http.ServerRespon
           : String(err);
     sendEvent("error", { error: msg });
   } finally {
+    lease.release();
     res.end();
   }
 }
 
 async function handleCustomUploadRun(req: http.IncomingMessage, res: http.ServerResponse) {
-  const body = await readJsonBody<{
+  const lease = rateLimiter.acquire(getClientIp(req));
+  if (!lease.ok) {
+    sendJson(res, lease.status, { error: lease.error });
+    return;
+  }
+
+  let body: {
     title?: string;
     videoBase64: string;
     videoExt?: string;
@@ -329,9 +370,17 @@ async function handleCustomUploadRun(req: http.IncomingMessage, res: http.Server
     githubUrl?: string;
     sourceCode?: string;
     sourceFileName?: string;
-  }>(req);
+  };
+  try {
+    body = await readJsonBody(req);
+  } catch (err) {
+    lease.release();
+    sendJson(res, 400, { error: err instanceof Error ? err.message : "Invalid JSON body" });
+    return;
+  }
 
   if (!body.videoBase64) {
+    lease.release();
     sendJson(res, 400, { error: "Missing uploaded video payload." });
     return;
   }
@@ -350,7 +399,7 @@ async function handleCustomUploadRun(req: http.IncomingMessage, res: http.Server
 
     let sourcePath: string | undefined;
     let entryRelPath: string | undefined;
-    let targetUrl = (body.targetUrl ?? "").trim();
+    let targetUrl = body.targetUrl?.trim() ? validatePublicTargetUrl(body.targetUrl) : "";
 
     if (body.githubUrl?.trim()) {
       sendEvent("progress", { stage: "normalize", message: `Shallow-cloning public GitHub repo ${body.githubUrl.trim()}...` });
@@ -368,7 +417,7 @@ async function handleCustomUploadRun(req: http.IncomingMessage, res: http.Server
     }
 
     if (!targetUrl) {
-      throw new Error("Provide a target live URL, a public GitHub repo URL (with an index.html), or pasted HTML source.");
+      throw new Error("Provide a public target URL, a public GitHub repo URL (with index.html), or pasted HTML source.");
     }
 
     const client = new NebiusClient();
@@ -394,11 +443,13 @@ async function handleCustomUploadRun(req: http.IncomingMessage, res: http.Server
       report,
     };
     runStore.set(runId, stored);
+    pruneOldDynamicRuns();
     sendEvent("result", serializeRunForClient(stored));
   } catch (err) {
     sendEvent("error", { error: err instanceof Error ? err.message : String(err) });
   } finally {
     if (tempCloneRoot) cleanupTempWorkDir(tempCloneRoot);
+    lease.release();
     res.end();
   }
 }
