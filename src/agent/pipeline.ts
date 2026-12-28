@@ -45,8 +45,9 @@ export function resolvePythonBin(): string {
 }
 
 export interface ProgressEvent {
-  stage: "normalize" | "dom_inspect" | "video_synthesis" | "chromium_exec" | "self_heal" | "patch_verify" | "done";
+  stage: "normalize" | "dom_inspect" | "video_synthesis" | "chromium_exec" | "triage" | "self_heal" | "patch_verify" | "done";
   message: string;
+  detail?: string;
 }
 
 export interface PipelineInput {
@@ -56,8 +57,18 @@ export interface PipelineInput {
   entryRelPath?: string; // Relative entry HTML when sourcePath is a directory (default "index.html")
   artifactsDir?: string; // Optional persistent directory to save RED/GREEN replay MP4 videos
   maxSelfHeals?: number;
+  userHint?: string; // Optional human steering hint (e.g., demo credentials or suspected UI defect)
+  signal?: AbortSignal;
   nebiusClient?: NebiusClient;
   onProgress?: (event: ProgressEvent) => void;
+}
+
+function throwIfAborted(signal?: AbortSignal) {
+  if (signal?.aborted) {
+    const err = new Error("Run cancelled by user.");
+    err.name = "AbortError";
+    throw err;
+  }
 }
 
 const SOURCE_EXTENSIONS = new Set([".html", ".htm", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".css", ".json"]);
@@ -219,9 +230,10 @@ Return ONLY valid JSON:
   "repairSummary": "1 sentence describing what caused the patched failure and how it was fixed"
 }`;
 
-async function inspectLiveDom(url: string, outDir: string): Promise<DomGroundTruth> {
+async function inspectLiveDom(url: string, outDir: string, signal?: AbortSignal): Promise<DomGroundTruth> {
   const { stdout } = await execFileAsync(resolvePythonBin(), [RUNNER_PATH, "inspect", url, outDir], {
     maxBuffer: 16 * 1024 * 1024,
+    signal,
   });
   return JSON.parse(stdout) as DomGroundTruth;
 }
@@ -231,11 +243,13 @@ export async function executePlaywrightScript(
   targetUrl: string,
   timeoutSec = 25,
   replayMp4Out?: string,
+  signal?: AbortSignal,
 ): Promise<ExecutionOutcome> {
   const args = [RUNNER_PATH, "execute", scriptPath, targetUrl, String(timeoutSec)];
   if (replayMp4Out) args.push(replayMp4Out);
   const { stdout } = await execFileAsync(resolvePythonBin(), args, {
     maxBuffer: 16 * 1024 * 1024,
+    signal,
   });
   return JSON.parse(stdout) as ExecutionOutcome;
 }
@@ -248,6 +262,7 @@ export async function verifyPatchRedToGreen(
   timeoutSec = 25,
   entryRelPath = "",
   replayMp4Out?: string,
+  signal?: AbortSignal,
 ): Promise<PatchVerificationResult> {
   fs.mkdirSync(workDir, { recursive: true });
   const patchJsonPath = path.join(workDir, "patch.json");
@@ -265,6 +280,7 @@ export async function verifyPatchRedToGreen(
   if (replayMp4Out) args.push(replayMp4Out);
   const { stdout } = await execFileAsync(resolvePythonBin(), args, {
     maxBuffer: 16 * 1024 * 1024,
+    signal,
   });
   return JSON.parse(stdout) as PatchVerificationResult;
 }
@@ -286,17 +302,19 @@ export async function runPixelReproPipeline(input: PipelineInput): Promise<Repro
   let apiCalls = 0;
   let totalUsage = emptyUsage();
 
-  const emit = (stage: ProgressEvent["stage"], message: string) => {
-    input.onProgress?.({ stage, message });
+  const emit = (stage: ProgressEvent["stage"], message: string, detail?: string) => {
+    input.onProgress?.({ stage, message, detail });
   };
 
   try {
+    throwIfAborted(input.signal);
     emit("normalize", "Scrubbing audio/GPS metadata and inspecting live target DOM in headless Chromium...");
     // Stage 0 + Stage 2 in parallel: normalize raw screen video AND inspect live target DOM
     const [videoInfo, dom] = await Promise.all([
       normalizeBugVideo(input.videoPath, runDir),
-      inspectLiveDom(input.targetUrl, path.join(runDir, "dom")),
+      inspectLiveDom(input.targetUrl, path.join(runDir, "dom"), input.signal),
     ]);
+    throwIfAborted(input.signal);
 
     const { originalPath: _orig, normalizedPath, finalFramePath, ...publicVideoInfo } = videoInfo;
     const { initialScreenshotPath: _initShot, ...publicDom } = dom;
@@ -304,10 +322,12 @@ export async function runPixelReproPipeline(input: PipelineInput): Promise<Repro
     const repoSources = collectRepoSources(input.sourcePath);
     const sourceBundle = repoSources.formattedBundle;
     const entryRelPath = input.entryRelPath ?? (repoSources.isDirectory ? "index.html" : "");
+    const userHint = input.userHint?.trim() || "";
 
     emit(
       "video_synthesis",
-      `NVIDIA Nemotron 3.5 Super VL watching raw video (${(videoInfo.sizeBytes / 1024).toFixed(0)} KB) + crisp final frame + ${repoSources.files.length} source file(s)...`,
+      `NVIDIA Nemotron 3.5 Super VL watching raw video (${(videoInfo.sizeBytes / 1024).toFixed(0)} KB) + crisp final frame + ${repoSources.files.length} source file(s)${userHint ? " + human steering hint" : ""}...`,
+      `DOM "${dom.title || "Untitled"}" · ${dom.interactiveElements.length} interactive elements · loginWall=${dom.looksLikeLoginWall} · video=${videoInfo.width}x${videoInfo.height} (${videoInfo.durationSec}s)`,
     );
 
     const buildSynthParts = (includeFinalImage: boolean): ChatMessage["content"] => {
@@ -317,6 +337,9 @@ export async function runPixelReproPipeline(input: PipelineInput): Promise<Repro
           text: [
             `Watch this raw screen recording (.mp4) carefully and cross-reference EVERY exact user interaction and UI detail (including small counters, footers, badges, totals, and checkboxes) against the Live DOM ground truth and repository source code below.`,
             `When proposing a patch in a multi-file repo, set "fileName" to the EXACT relative file path from the "--- FILE: <path> ---" header.`,
+            userHint
+              ? `\n--- HUMAN STEERING HINT ---\n${userHint}\nUse this human guidance when reproducing the video (including provided test credentials or specific UI detail to inspect), while still returning honest statuses if no defect exists.`
+              : "",
             ``,
             `--- LIVE DOM GROUND TRUTH (${dom.url}) ---`,
             JSON.stringify(publicDom, null, 2),
@@ -363,9 +386,11 @@ export async function runPixelReproPipeline(input: PipelineInput): Promise<Repro
           model: client.vlModelId,
           temperature: 0.0,
           maxTokens: 8192,
+          signal: input.signal,
         },
       );
     } catch (err) {
+      if (input.signal?.aborted) throw err;
       // If an endpoint rejects mixed video_url + image_url in one prompt, gracefully retry video_url only
       if (finalFramePath && /400|image|video|multimodal/i.test(err instanceof Error ? err.message : String(err))) {
         synthRes = await client.chatCompletionJson<SynthPayload>(
@@ -377,12 +402,14 @@ export async function runPixelReproPipeline(input: PipelineInput): Promise<Repro
             model: client.vlModelId,
             temperature: 0.0,
             maxTokens: 8192,
+            signal: input.signal,
           },
         );
       } else {
         throw err;
       }
     }
+    throwIfAborted(input.signal);
     apiCalls += synthRes.apiCalls;
     totalUsage = addUsage(totalUsage, synthRes.totalUsage);
 
@@ -403,7 +430,7 @@ export async function runPixelReproPipeline(input: PipelineInput): Promise<Repro
 
     // Deterministic safety guard: if live page is clearly a login wall while video showed logged-in screen
     const finalStatus: ReproStatus =
-      dom.looksLikeLoginWall && status === "bug_reproducible" && !playwrightScript.includes("password")
+      dom.looksLikeLoginWall && status === "bug_reproducible" && !playwrightScript.includes("password") && !userHint
         ? "needs_credentials"
         : status;
 
@@ -424,13 +451,25 @@ export async function runPixelReproPipeline(input: PipelineInput): Promise<Repro
       const fixedReplayTarget = input.artifactsDir ? path.join(input.artifactsDir, "repro_fixed.mp4") : undefined;
 
       for (let attempt = 1; attempt <= maxSelfHeals + 1; attempt++) {
-        emit("chromium_exec", `Running Playwright reproduction test in live Chromium (attempt ${attempt})...`);
+        throwIfAborted(input.signal);
+        emit(
+          "chromium_exec",
+          `Running Playwright reproduction test in live Chromium (attempt ${attempt})...`,
+          `model=${client.vlModelId} · ${synthRes.totalUsage.totalTokens.toLocaleString()} tok · target=${dom.url}`,
+        );
         fs.writeFileSync(scriptPath, playwrightScript, "utf8");
-        const execOutcome = await executePlaywrightScript(scriptPath, input.targetUrl, 25, brokenReplayTarget);
+        const execOutcome = await executePlaywrightScript(scriptPath, input.targetUrl, 25, brokenReplayTarget, input.signal);
+        throwIfAborted(input.signal);
         if (execOutcome.replayVideoPath) brokenReplayVideoPath = execOutcome.replayVideoPath;
 
         // Fast execution triage via NVIDIA Nemotron 3.5 Lightning (falls back to Super VL if needed)
         const triageModel = client.fastModelId || client.vlModelId;
+        const stderrTail = (execOutcome.stderr || "").trim().split("\n").slice(-2).join(" | ");
+        emit(
+          "triage",
+          `Triaging Chromium execution (rc=${execOutcome.exitCode}, ${execOutcome.durationMs}ms) via Nemotron 3.5 Lightning...`,
+          stderrTail || execOutcome.stdout.trim() || "Process exited cleanly",
+        );
         const triageRes = await client.chatCompletionJson<{
           verdict?: "real_bug_reproduced" | "test_error_needs_heal" | "test_passed_no_bug";
           reason?: string;
@@ -455,8 +494,10 @@ export async function runPixelReproPipeline(input: PipelineInput): Promise<Repro
             model: triageModel,
             temperature: 0.0,
             maxTokens: 2048,
+            signal: input.signal,
           },
         );
+        throwIfAborted(input.signal);
         apiCalls += triageRes.apiCalls;
         totalUsage = addUsage(totalUsage, triageRes.totalUsage);
 
@@ -485,7 +526,11 @@ export async function runPixelReproPipeline(input: PipelineInput): Promise<Repro
 
         // Self-heal broken selector / API error / weak assertion if budget remains
         if (attempt <= maxSelfHeals) {
-          emit("self_heal", `Self-healing test script (${verdict}): ${attemptRecord.triageReason}`);
+          emit(
+            "self_heal",
+            `Self-healing test script (${verdict}): ${attemptRecord.triageReason}`,
+            triageRes.parsed.fixHint || undefined,
+          );
           const healRes = await client.chatCompletionJson<{
             playwrightScript?: string;
             repairSummary?: string;
@@ -511,8 +556,10 @@ export async function runPixelReproPipeline(input: PipelineInput): Promise<Repro
               model: client.vlModelId,
               temperature: 0.0,
               maxTokens: 8192,
+              signal: input.signal,
             },
           );
+          throwIfAborted(input.signal);
           apiCalls += healRes.apiCalls;
           totalUsage = addUsage(totalUsage, healRes.totalUsage);
           if (healRes.parsed.playwrightScript?.trim()) {
@@ -527,7 +574,12 @@ export async function runPixelReproPipeline(input: PipelineInput): Promise<Repro
       // Stage 5: Automated Differential Patch Verification (RED on broken -> GREEN on patched)
       // If the test fails on BOTH broken and our own patched copy, trigger 1 differential self-heal!
       if (reproductionVerifiedOnBroken && input.sourcePath && proposedPatch?.search) {
-        emit("patch_verify", `Applying minimal patch to ${proposedPatch.fileName} and verifying RED → GREEN in Chromium...`);
+        throwIfAborted(input.signal);
+        emit(
+          "patch_verify",
+          `Applying minimal patch to ${proposedPatch.fileName} and verifying RED → GREEN in Chromium...`,
+          `file=${proposedPatch.fileName} · isolated repo copy`,
+        );
         fs.writeFileSync(scriptPath, playwrightScript, "utf8");
         patchVerification = await verifyPatchRedToGreen(
           input.sourcePath,
@@ -537,7 +589,9 @@ export async function runPixelReproPipeline(input: PipelineInput): Promise<Repro
           25,
           entryRelPath,
           fixedReplayTarget,
+          input.signal,
         );
+        throwIfAborted(input.signal);
         if (patchVerification.fixedRun?.replayVideoPath) {
           fixedReplayVideoPath = patchVerification.fixedRun.replayVideoPath;
         }
@@ -571,8 +625,10 @@ export async function runPixelReproPipeline(input: PipelineInput): Promise<Repro
               model: client.vlModelId,
               temperature: 0.0,
               maxTokens: 8192,
+              signal: input.signal,
             },
           );
+          throwIfAborted(input.signal);
           apiCalls += diffHealRes.apiCalls;
           totalUsage = addUsage(totalUsage, diffHealRes.totalUsage);
 
@@ -583,7 +639,8 @@ export async function runPixelReproPipeline(input: PipelineInput): Promise<Repro
 
           if (healedScript) {
             fs.writeFileSync(scriptPath, healedScript, "utf8");
-            const reBroken = await executePlaywrightScript(scriptPath, input.targetUrl, 25, brokenReplayTarget);
+            const reBroken = await executePlaywrightScript(scriptPath, input.targetUrl, 25, brokenReplayTarget, input.signal);
+            throwIfAborted(input.signal);
             const rePatched = await verifyPatchRedToGreen(
               input.sourcePath,
               healedPatch,
@@ -592,7 +649,9 @@ export async function runPixelReproPipeline(input: PipelineInput): Promise<Repro
               25,
               entryRelPath,
               fixedReplayTarget,
+              input.signal,
             );
+            throwIfAborted(input.signal);
             selfHealHistory.push({
               attempt: selfHealHistory.length + 1,
               execution: reBroken,

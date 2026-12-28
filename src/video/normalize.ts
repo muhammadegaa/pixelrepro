@@ -110,6 +110,31 @@ export async function extractFinalFramePng(videoPath: string, durationSec: numbe
   return undefined;
 }
 
+export async function extractReplayEndFramePng(videoPath: string, outPngPath: string): Promise<string | undefined> {
+  if (!fs.existsSync(videoPath)) return undefined;
+  fs.mkdirSync(path.dirname(outPngPath), { recursive: true });
+  try {
+    await execFileAsync("ffmpeg", [
+      "-y", "-v", "error",
+      "-sseof", "-0.08",
+      "-i", videoPath,
+      "-frames:v", "1",
+      outPngPath,
+    ]);
+    if (fs.existsSync(outPngPath) && fs.statSync(outPngPath).size > 200) {
+      return outPngPath;
+    }
+  } catch {
+    // Fallback to duration probe
+  }
+  try {
+    const info = await probeVideo(videoPath);
+    return await extractFinalFramePng(videoPath, info.durationSec, outPngPath);
+  } catch {
+    return undefined;
+  }
+}
+
 export async function normalizeBugVideo(inputPath: string, runDir: string): Promise<NormalizedVideoInfo & { finalFramePath?: string }> {
   const before = await probeVideo(inputPath);
   const outputPath = path.join(runDir, "normalized_bug.mp4");

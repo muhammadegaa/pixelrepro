@@ -295,10 +295,12 @@ def cmd_patch_verify(
 
             entry_file = (repo_copy / entry_rel_path) if entry_rel_path else (repo_copy / "index.html")
             # Try HTTP local server first (needed for ES modules / fetch in multi-file repos); fall back to file:// if sandbox blocks ports
+            used_local_http = False
             try:
                 server, port = start_local_static_server(repo_copy)
                 rel_url = entry_file.relative_to(repo_copy).as_posix()
                 target_url = f"http://127.0.0.1:{port}/{rel_url}"
+                used_local_http = True
             except OSError:
                 target_url = entry_file.as_uri()
         else:
@@ -309,8 +311,17 @@ def cmd_patch_verify(
             patched_file = work_dir / source_path_or_dir.name
             patched_file.write_text(src_text.replace(search, replace, 1), encoding="utf-8")
             target_url = patched_file.as_uri()
+            used_local_http = False
 
         fixed_run = run_playwright_script(script_path, target_url, timeout_sec, replay_mp4_out)
+        if (
+            used_local_http
+            and fixed_run["exitCode"] != 0
+            and ("ERR_ACCESS_DENIED" in fixed_run.get("stderr", "") or "ERR_CONNECTION_REFUSED" in fixed_run.get("stderr", ""))
+        ):
+            # Sandboxed environments may allow socket bind but block Chromium loopback navigation; fall back to file://
+            entry_file = (repo_copy / entry_rel_path) if entry_rel_path else (repo_copy / "index.html")
+            fixed_run = run_playwright_script(script_path, entry_file.as_uri(), timeout_sec, replay_mp4_out)
         print(json.dumps({
             "patchApplied": True,
             "fixedRun": fixed_run,

@@ -45,6 +45,28 @@ export function validatePublicTargetUrl(rawUrl: string): string {
   return parsed.href;
 }
 
+const DISALLOWED_SCRIPT_PATTERNS: Array<{ re: RegExp; label: string }> = [
+  { re: /\b(?:import|from)\s+(?:subprocess|shutil|socket|urllib|requests|http|ftplib|ctypes|multiprocessing|pty|fcntl)\b/, label: "network/system module import" },
+  { re: /\bos\.(?:system|popen|exec|spawn|remove|unlink|rmdir|environ)\b/, label: "os shell/env access" },
+  { re: /\b(?:__import__|eval|exec|compile|open)\s*\(/, label: "dynamic eval/file open call" },
+  { re: /\bpathlib\b|\bPath\s*\(/, label: "filesystem Path access" },
+];
+
+export function validateEditablePlaywrightScript(script: string): string {
+  const trimmed = String(script ?? "").trim();
+  if (!trimmed) throw new Error("Playwright script cannot be empty.");
+  if (trimmed.length > 24_000) throw new Error("Playwright script exceeds 24 KB safety limit.");
+  if (!trimmed.includes("sync_playwright")) {
+    throw new Error("Playwright script must use playwright.sync_api.sync_playwright.");
+  }
+  for (const rule of DISALLOWED_SCRIPT_PATTERNS) {
+    if (rule.re.test(trimmed)) {
+      throw new Error(`Blocked unsafe statement in edited script (${rule.label}). Only Playwright browser assertions are allowed.`);
+    }
+  }
+  return trimmed;
+}
+
 export class RunRateLimiter {
   private readonly hits = new Map<string, number[]>();
   private activeRuns = 0;

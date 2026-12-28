@@ -146,11 +146,14 @@ export class NebiusClient {
     return this.resolvedFastModel;
   }
 
-  async listModels(): Promise<{ id: string }[]> {
+  async listModels(signal?: AbortSignal): Promise<{ id: string }[]> {
+    const reqSignal = signal
+      ? AbortSignal.any([AbortSignal.timeout(this.cfg.timeoutMs), signal])
+      : AbortSignal.timeout(this.cfg.timeoutMs);
     const res = await fetch(`${this.cfg.baseUrl}models`, {
       method: "GET",
       headers: { Authorization: `Bearer ${this.cfg.apiKey}` },
-      signal: AbortSignal.timeout(this.cfg.timeoutMs),
+      signal: reqSignal,
     });
     if (!res.ok) {
       throw new Error(`Nebius GET /models failed (${res.status}): ${(await res.text()).slice(0, 300)}`);
@@ -159,8 +162,8 @@ export class NebiusClient {
     return json.data ?? [];
   }
 
-  async resolveLiveModels(): Promise<{ vlModel: string | null; fastModel: string | null; totalModels: number }> {
-    const models = await this.listModels();
+  async resolveLiveModels(signal?: AbortSignal): Promise<{ vlModel: string | null; fastModel: string | null; totalModels: number }> {
+    const models = await this.listModels(signal);
     const ids = models.map((m) => m.id);
     const vl = resolveModelMatch(this.cfg.vlModelId, ids);
     const fast = resolveModelMatch(this.cfg.fastModelId, ids);
@@ -178,6 +181,7 @@ export class NebiusClient {
       retries?: number;
       jsonObject?: boolean;
       enableThinking?: boolean;
+      signal?: AbortSignal;
     },
   ): Promise<ChatCompletionResponse> {
     const url = `${this.cfg.baseUrl}chat/completions`;
@@ -199,7 +203,15 @@ export class NebiusClient {
 
     let lastErr: unknown = null;
     for (let attempt = 0; attempt <= retries; attempt++) {
+      if (options?.signal?.aborted) {
+        const abortErr = new Error("Run cancelled by user.");
+        abortErr.name = "AbortError";
+        throw abortErr;
+      }
       try {
+        const reqSignal = options?.signal
+          ? AbortSignal.any([AbortSignal.timeout(this.cfg.timeoutMs), options.signal])
+          : AbortSignal.timeout(this.cfg.timeoutMs);
         const res = await fetch(url, {
           method: "POST",
           headers: {
@@ -207,7 +219,7 @@ export class NebiusClient {
             Authorization: `Bearer ${this.cfg.apiKey}`,
           },
           body: JSON.stringify(payload),
-          signal: AbortSignal.timeout(this.cfg.timeoutMs),
+          signal: reqSignal,
         });
 
         if (!res.ok) {
@@ -275,6 +287,11 @@ export class NebiusClient {
           usage,
         };
       } catch (err) {
+        if (options?.signal?.aborted) {
+          const abortErr = new Error("Run cancelled by user.");
+          abortErr.name = "AbortError";
+          throw abortErr;
+        }
         lastErr = err;
         if (attempt < retries) {
           await new Promise((r) => setTimeout(r, 1000 * (attempt + 1)));
@@ -293,6 +310,7 @@ export class NebiusClient {
       maxTokens?: number;
       retries?: number;
       enableThinking?: boolean;
+      signal?: AbortSignal;
     },
   ): Promise<{ parsed: T; response: ChatCompletionResponse; apiCalls: number; totalUsage: TokenUsage }> {
     let apiCalls = 0;

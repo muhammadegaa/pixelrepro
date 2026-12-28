@@ -10,10 +10,15 @@ import { scoreEvalResults, type BenchmarkManifest, type EvalResultFile } from ".
 import { collectRepoSources, executePlaywrightScript, resolvePythonBin } from "../../src/agent/pipeline.ts";
 import { extractJsonObject, MissingNebiusApiKeyError, NebiusClient } from "../../src/nebius/client.ts";
 import { parseGitHubRepoUrl } from "../../src/repo/github.ts";
-import { RunRateLimiter, validatePublicTargetUrl } from "../../src/server/security.ts";
+import { RunRateLimiter, validateEditablePlaywrightScript, validatePublicTargetUrl } from "../../src/server/security.ts";
 import { exportGitHubIssueMarkdown, exportHtmlReport } from "../../src/report/export.ts";
 import type { ReproReport } from "../../src/types.ts";
-import { cleanupTempWorkDir, createTempWorkDir, normalizeBugVideo } from "../../src/video/normalize.ts";
+import {
+  cleanupTempWorkDir,
+  createTempWorkDir,
+  extractReplayEndFramePng,
+  normalizeBugVideo,
+} from "../../src/video/normalize.ts";
 
 const ROOT = process.cwd();
 const MANIFEST_PATH = path.join(ROOT, "benchmarks/manifest.json");
@@ -251,7 +256,29 @@ test("multi-file repo collector reads all 11 MIT TodoMVC modules and replay wrap
     assert.equal(res.exitCode, 0, `Replay wrapper failed: ${res.stderr}`);
     assert.equal(res.replayVideoPath, mp4Out);
     assert.ok(fs.existsSync(mp4Out) && fs.statSync(mp4Out).size > 500);
+    const frameOut = path.join(tmp, "replay_end.png");
+    const frameSaved = await extractReplayEndFramePng(mp4Out, frameOut);
+    assert.equal(frameSaved, frameOut);
+    assert.ok(fs.existsSync(frameOut) && fs.statSync(frameOut).size > 500);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
+});
+
+test("validateEditablePlaywrightScript allows clean Playwright assertions and blocks unsafe system calls", () => {
+  const safe = [
+    "import sys",
+    "from playwright.sync_api import sync_playwright",
+    "with sync_playwright() as p:",
+    "    browser = p.chromium.launch(headless=True)",
+    "    page = browser.new_page()",
+    "    page.goto(sys.argv[1])",
+    "    assert page.title() != ''",
+    "    browser.close()",
+  ].join("\n");
+  assert.equal(validateEditablePlaywrightScript(safe), safe);
+  assert.throws(() => validateEditablePlaywrightScript("import subprocess\nfrom playwright.sync_api import sync_playwright"));
+  assert.throws(() => validateEditablePlaywrightScript("import os\nfrom playwright.sync_api import sync_playwright\nos.system('id')"));
+  assert.throws(() => validateEditablePlaywrightScript("from playwright.sync_api import sync_playwright\nopen('/etc/passwd')"));
+  assert.throws(() => validateEditablePlaywrightScript("print('not playwright')"));
 });

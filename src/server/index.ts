@@ -16,18 +16,32 @@ import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { runPixelReproPipeline } from "../agent/pipeline.ts";
+import {
+  executePlaywrightScript,
+  runPixelReproPipeline,
+  verifyPatchRedToGreen,
+} from "../agent/pipeline.ts";
 import { MissingNebiusApiKeyError, NebiusClient } from "../nebius/client.ts";
 import { clonePublicGitHubRepo } from "../repo/github.ts";
 import { exportGitHubIssueMarkdown, exportHtmlReport } from "../report/export.ts";
-import type { ReproReport } from "../types.ts";
-import { cleanupTempWorkDir, createTempWorkDir } from "../video/normalize.ts";
-import { RunRateLimiter, validatePublicTargetUrl } from "./security.ts";
+import type { MinimalPatch, ReproReport } from "../types.ts";
+import {
+  cleanupTempWorkDir,
+  createTempWorkDir,
+  extractReplayEndFramePng,
+} from "../video/normalize.ts";
+import {
+  RunRateLimiter,
+  validateEditablePlaywrightScript,
+  validatePublicTargetUrl,
+} from "./security.ts";
 
 const ROOT = process.cwd();
 const WEB_DIR = path.join(ROOT, "src/web");
 const RUNS_DIR = path.join(ROOT, "runs");
+const FRAMES_CACHE_DIR = path.join(RUNS_DIR, "_frames");
 fs.mkdirSync(RUNS_DIR, { recursive: true });
+fs.mkdirSync(FRAMES_CACHE_DIR, { recursive: true });
 
 const PORT = Number(process.env.PORT ?? 3000);
 const HOST = process.env.HOST ?? "127.0.0.1";
@@ -139,6 +153,12 @@ interface StoredRun {
   rawVideoPath: string;
   brokenReplayPath?: string;
   fixedReplayPath?: string;
+  brokenFramePath?: string;
+  fixedFramePath?: string;
+  targetUrl?: string;
+  sourcePath?: string;
+  entryRelPath?: string;
+  userHint?: string;
   report: ReproReport;
 }
 
@@ -176,6 +196,8 @@ function preloadCachedOssRuns() {
       const runId = `cached_${preset.id}`;
       const brokenPath = path.join(dir, "repro_broken.mp4");
       const fixedPath = path.join(dir, "repro_fixed.mp4");
+      const sourcePath = path.join(ROOT, preset.sourceRelPath);
+      const targetFile = preset.entryRelPath ? path.join(sourcePath, preset.entryRelPath) : sourcePath;
       runStore.set(runId, {
         runId,
         presetId: preset.id,
@@ -183,6 +205,9 @@ function preloadCachedOssRuns() {
         rawVideoPath: path.join(ROOT, preset.videoRelPath),
         brokenReplayPath: fs.existsSync(brokenPath) ? brokenPath : undefined,
         fixedReplayPath: fs.existsSync(fixedPath) ? fixedPath : undefined,
+        sourcePath,
+        entryRelPath: preset.entryRelPath || undefined,
+        targetUrl: pathToFileURL(targetFile).href,
         report,
       });
     } catch {
@@ -250,15 +275,39 @@ async function readJsonBody<T>(req: http.IncomingMessage, maxBytes = 25 * 1024 *
   return JSON.parse(Buffer.concat(chunks).toString("utf8")) as T;
 }
 
+async function ensureReplayFrame(run: StoredRun, kind: "broken" | "fixed"): Promise<string | undefined> {
+  const existing = kind === "broken" ? run.brokenFramePath : run.fixedFramePath;
+  if (existing && fs.existsSync(existing)) return existing;
+  const videoPath = kind === "broken" ? run.brokenReplayPath : run.fixedReplayPath;
+  if (!videoPath || !fs.existsSync(videoPath)) return undefined;
+  const outPng = path.join(FRAMES_CACHE_DIR, `${run.runId}_${kind}.png`);
+  if (!fs.existsSync(outPng)) {
+    const saved = await extractReplayEndFramePng(videoPath, outPng);
+    if (!saved) return undefined;
+  }
+  if (kind === "broken") run.brokenFramePath = outPng;
+  else run.fixedFramePath = outPng;
+  return outPng;
+}
+
 function serializeRunForClient(run: StoredRun) {
   return {
     runId: run.runId,
     presetId: run.presetId,
     title: run.title,
+    userHint: run.userHint || "",
+    canReverify: {
+      test: Boolean(run.targetUrl),
+      patch: Boolean(run.sourcePath && fs.existsSync(run.sourcePath)),
+    },
     videos: {
       rawUrl: `/api/runs/${run.runId}/video/raw`,
       brokenReplayUrl: run.brokenReplayPath ? `/api/runs/${run.runId}/video/broken` : null,
       fixedReplayUrl: run.fixedReplayPath ? `/api/runs/${run.runId}/video/fixed` : null,
+    },
+    frames: {
+      brokenFrameUrl: run.brokenReplayPath ? `/api/runs/${run.runId}/frame/broken` : null,
+      fixedFrameUrl: run.fixedReplayPath ? `/api/runs/${run.runId}/frame/fixed` : null,
     },
     exports: {
       htmlUrl: `/api/runs/${run.runId}/export/html`,
@@ -277,8 +326,22 @@ function initSse(res: http.ServerResponse) {
     Connection: "keep-alive",
   });
   return (event: string, data: unknown) => {
-    res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    if (!res.writableEnded && !res.destroyed) {
+      res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    }
   };
+}
+
+function attachAbortController(req: http.IncomingMessage, res: http.ServerResponse): AbortController {
+  const controller = new AbortController();
+  const abort = () => {
+    if (!res.writableEnded && !controller.signal.aborted) {
+      controller.abort();
+    }
+  };
+  req.on("aborted", abort);
+  res.on("close", abort);
+  return controller;
 }
 
 async function handlePresetRun(req: http.IncomingMessage, res: http.ServerResponse) {
@@ -288,9 +351,9 @@ async function handlePresetRun(req: http.IncomingMessage, res: http.ServerRespon
     return;
   }
 
-  let body: { presetId: string };
+  let body: { presetId: string; userHint?: string };
   try {
-    body = await readJsonBody<{ presetId: string }>(req);
+    body = await readJsonBody<{ presetId: string; userHint?: string }>(req);
   } catch (err) {
     lease.release();
     sendJson(res, 400, { error: err instanceof Error ? err.message : "Invalid JSON body" });
@@ -305,19 +368,24 @@ async function handlePresetRun(req: http.IncomingMessage, res: http.ServerRespon
   }
 
   const sendEvent = initSse(res);
+  const controller = attachAbortController(req, res);
   const runId = `run_${Date.now()}_${crypto.randomBytes(3).toString("hex")}`;
   const artifactsDir = path.join(RUNS_DIR, runId);
   fs.mkdirSync(artifactsDir, { recursive: true });
 
   try {
     const client = new NebiusClient();
-    sendEvent("progress", { stage: "normalize", message: "Connecting to Nebius Token Factory (Nemotron 3.5 Super VL + Lightning)..." });
-    await client.resolveLiveModels();
+    sendEvent("progress", {
+      stage: "normalize",
+      message: "Connecting to Nebius Token Factory (Nemotron 3.5 Super VL + Lightning)...",
+    });
+    await client.resolveLiveModels(controller.signal);
 
     const videoPath = path.join(ROOT, preset.videoRelPath);
     const sourcePath = path.join(ROOT, preset.sourceRelPath);
     const targetFile = preset.entryRelPath ? path.join(sourcePath, preset.entryRelPath) : sourcePath;
     const targetUrl = pathToFileURL(targetFile).href;
+    const userHint = body.userHint?.trim() || "";
 
     const report = await runPixelReproPipeline({
       videoPath,
@@ -325,6 +393,8 @@ async function handlePresetRun(req: http.IncomingMessage, res: http.ServerRespon
       sourcePath,
       entryRelPath: preset.entryRelPath || undefined,
       artifactsDir,
+      userHint: userHint || undefined,
+      signal: controller.signal,
       nebiusClient: client,
       onProgress: (ev) => sendEvent("progress", ev),
     });
@@ -336,22 +406,30 @@ async function handlePresetRun(req: http.IncomingMessage, res: http.ServerRespon
       rawVideoPath: videoPath,
       brokenReplayPath: report.artifacts?.brokenReplayVideoPath,
       fixedReplayPath: report.artifacts?.fixedReplayVideoPath,
+      sourcePath,
+      entryRelPath: preset.entryRelPath || undefined,
+      targetUrl,
+      userHint: userHint || undefined,
       report,
     };
     runStore.set(runId, stored);
     pruneOldDynamicRuns();
     sendEvent("result", serializeRunForClient(stored));
   } catch (err) {
-    const msg =
-      err instanceof MissingNebiusApiKeyError
-        ? "NEBIUS_API_KEY is not configured in .env on the server."
-        : err instanceof Error
-          ? err.message
-          : String(err);
-    sendEvent("error", { error: msg });
+    if (controller.signal.aborted || (err instanceof Error && err.name === "AbortError")) {
+      sendEvent("cancelled", { message: "Run stopped by user." });
+    } else {
+      const msg =
+        err instanceof MissingNebiusApiKeyError
+          ? "NEBIUS_API_KEY is not configured in .env on the server."
+          : err instanceof Error
+            ? err.message
+            : String(err);
+      sendEvent("error", { error: msg });
+    }
   } finally {
     lease.release();
-    res.end();
+    if (!res.writableEnded) res.end();
   }
 }
 
@@ -370,6 +448,7 @@ async function handleCustomUploadRun(req: http.IncomingMessage, res: http.Server
     githubUrl?: string;
     sourceCode?: string;
     sourceFileName?: string;
+    userHint?: string;
   };
   try {
     body = await readJsonBody(req);
@@ -386,10 +465,11 @@ async function handleCustomUploadRun(req: http.IncomingMessage, res: http.Server
   }
 
   const sendEvent = initSse(res);
+  const controller = attachAbortController(req, res);
   const runId = `custom_${Date.now()}_${crypto.randomBytes(3).toString("hex")}`;
   const artifactsDir = path.join(RUNS_DIR, runId);
   fs.mkdirSync(artifactsDir, { recursive: true });
-  const tempCloneRoot = body.githubUrl?.trim() ? createTempWorkDir("pixelrepro-gh-") : "";
+  let tempCloneRoot = "";
 
   try {
     const ext = (body.videoExt || ".mp4").replace(/[^a-z0-9.]/gi, "") || ".mp4";
@@ -403,11 +483,15 @@ async function handleCustomUploadRun(req: http.IncomingMessage, res: http.Server
 
     if (body.githubUrl?.trim()) {
       sendEvent("progress", { stage: "normalize", message: `Shallow-cloning public GitHub repo ${body.githubUrl.trim()}...` });
+      tempCloneRoot = createTempWorkDir("pixelrepro-gh-");
       const cloned = await clonePublicGitHubRepo(body.githubUrl.trim(), tempCloneRoot);
-      sourcePath = cloned.repoDir;
+      // Persist cloned repo inside artifactsDir so instant Chromium re-verify works too (auto-pruned with run)
+      const persistedRepo = path.join(artifactsDir, "repo");
+      fs.cpSync(cloned.repoDir, persistedRepo, { recursive: true });
+      sourcePath = persistedRepo;
       entryRelPath = cloned.entryRelPath || undefined;
       if (!targetUrl && cloned.entryRelPath) {
-        targetUrl = pathToFileURL(path.join(cloned.repoDir, cloned.entryRelPath)).href;
+        targetUrl = pathToFileURL(path.join(persistedRepo, cloned.entryRelPath)).href;
       }
     } else if (body.sourceCode?.trim()) {
       const safeName = path.basename(body.sourceFileName || "app.html").replace(/[^a-zA-Z0-9._-]/g, "_") || "app.html";
@@ -422,14 +506,17 @@ async function handleCustomUploadRun(req: http.IncomingMessage, res: http.Server
 
     const client = new NebiusClient();
     sendEvent("progress", { stage: "normalize", message: "Connecting to Nebius Token Factory (Nemotron 3.5 Super VL + Lightning)..." });
-    await client.resolveLiveModels();
+    await client.resolveLiveModels(controller.signal);
 
+    const userHint = body.userHint?.trim() || "";
     const report = await runPixelReproPipeline({
       videoPath: rawVideoPath,
       targetUrl,
       sourcePath,
       entryRelPath,
       artifactsDir,
+      userHint: userHint || undefined,
+      signal: controller.signal,
       nebiusClient: client,
       onProgress: (ev) => sendEvent("progress", ev),
     });
@@ -440,17 +527,161 @@ async function handleCustomUploadRun(req: http.IncomingMessage, res: http.Server
       rawVideoPath,
       brokenReplayPath: report.artifacts?.brokenReplayVideoPath,
       fixedReplayPath: report.artifacts?.fixedReplayVideoPath,
+      sourcePath,
+      entryRelPath,
+      targetUrl,
+      userHint: userHint || undefined,
       report,
     };
     runStore.set(runId, stored);
     pruneOldDynamicRuns();
     sendEvent("result", serializeRunForClient(stored));
   } catch (err) {
-    sendEvent("error", { error: err instanceof Error ? err.message : String(err) });
+    if (controller.signal.aborted || (err instanceof Error && err.name === "AbortError")) {
+      sendEvent("cancelled", { message: "Run stopped by user." });
+    } else {
+      sendEvent("error", { error: err instanceof Error ? err.message : String(err) });
+    }
   } finally {
     if (tempCloneRoot) cleanupTempWorkDir(tempCloneRoot);
     lease.release();
-    res.end();
+    if (!res.writableEnded) res.end();
+  }
+}
+
+async function handleReverifyRun(req: http.IncomingMessage, res: http.ServerResponse, sourceRunId: string) {
+  const baseRun = runStore.get(sourceRunId);
+  if (!baseRun) {
+    sendJson(res, 404, { error: "Run not found." });
+    return;
+  }
+  if (!baseRun.targetUrl) {
+    sendJson(res, 400, { error: "This run does not have a live target URL available for re-verification." });
+    return;
+  }
+
+  const lease = rateLimiter.acquire(getClientIp(req));
+  if (!lease.ok) {
+    sendJson(res, lease.status, { error: lease.error });
+    return;
+  }
+
+  let body: { playwrightScript?: string; proposedPatch?: MinimalPatch | null };
+  try {
+    body = await readJsonBody(req, 2 * 1024 * 1024);
+  } catch (err) {
+    lease.release();
+    sendJson(res, 400, { error: err instanceof Error ? err.message : "Invalid JSON body" });
+    return;
+  }
+
+  const runId = `reverify_${Date.now()}_${crypto.randomBytes(3).toString("hex")}`;
+  const artifactsDir = path.join(RUNS_DIR, runId);
+  fs.mkdirSync(artifactsDir, { recursive: true });
+  const t0 = Date.now();
+
+  try {
+    const rawScript = body.playwrightScript !== undefined ? body.playwrightScript : baseRun.report.playwrightScript;
+    const playwrightScript = validateEditablePlaywrightScript(rawScript);
+    const proposedPatch: MinimalPatch | null =
+      body.proposedPatch !== undefined ? body.proposedPatch : (baseRun.report.proposedPatch ?? null);
+
+    const scriptPath = path.join(artifactsDir, "repro_test.py");
+    fs.writeFileSync(scriptPath, playwrightScript, "utf8");
+
+    const brokenReplayTarget = path.join(artifactsDir, "repro_broken.mp4");
+    const fixedReplayTarget = path.join(artifactsDir, "repro_fixed.mp4");
+
+    const brokenExec = await executePlaywrightScript(scriptPath, baseRun.targetUrl, 25, brokenReplayTarget);
+    const reproductionVerifiedOnBroken = brokenExec.exitCode !== 0 && !brokenExec.timedOut;
+
+    let patchVerification = baseRun.report.patchVerification;
+    let fixedReplayPath: string | undefined;
+
+    if (proposedPatch?.search && baseRun.sourcePath && fs.existsSync(baseRun.sourcePath)) {
+      patchVerification = await verifyPatchRedToGreen(
+        baseRun.sourcePath,
+        proposedPatch,
+        scriptPath,
+        path.join(artifactsDir, "patched_reverify"),
+        25,
+        baseRun.entryRelPath ?? "",
+        fixedReplayTarget,
+      );
+      fixedReplayPath = patchVerification.fixedRun?.replayVideoPath;
+      // Ensure verifiedRedToGreen only holds when broken actually failed AND patched passed
+      if (!reproductionVerifiedOnBroken) {
+        patchVerification = { ...patchVerification, verifiedRedToGreen: false };
+      }
+    } else {
+      patchVerification = undefined;
+    }
+
+    const updatedHistory = [
+      ...(baseRun.report.selfHealHistory || []),
+      {
+        attempt: (baseRun.report.selfHealHistory?.length ?? 0) + 1,
+        execution: brokenExec,
+        triageVerdict: (
+          brokenExec.exitCode === 0
+            ? "test_passed_no_bug"
+            : reproductionVerifiedOnBroken
+              ? "real_bug_reproduced"
+              : "test_error_needs_heal"
+        ) as "real_bug_reproduced" | "test_error_needs_heal" | "test_passed_no_bug",
+        triageModel: "human-in-the-loop (0 LLM calls)",
+        triageReason:
+          reproductionVerifiedOnBroken && patchVerification?.verifiedRedToGreen
+            ? "Human-edited test & patch verified RED → GREEN directly in headless Chromium."
+            : reproductionVerifiedOnBroken
+              ? patchVerification?.applyError
+                ? `RED reproduced, but patch could not apply: ${patchVerification.applyError}`
+                : patchVerification && !patchVerification.verifiedRedToGreen
+                  ? "RED reproduced on broken app, but test still failed after applying patch."
+                  : "Human-edited Playwright test reproduced RED failure in Chromium."
+              : "Edited Playwright test exited 0 (passed) on the broken app — add or tighten an assertion to catch the bug.",
+        healed: true,
+      },
+    ];
+
+    const updatedReport: ReproReport = {
+      ...baseRun.report,
+      generatedAt: new Date().toISOString(),
+      status: "bug_reproducible",
+      latencyMs: Date.now() - t0,
+      playwrightScript,
+      proposedPatch,
+      selfHealHistory: updatedHistory,
+      reproductionVerifiedOnBroken,
+      patchVerification,
+      artifacts: {
+        sourceFilesRead: baseRun.report.artifacts?.sourceFilesRead ?? [],
+        brokenReplayVideoPath: brokenExec.replayVideoPath,
+        fixedReplayVideoPath: fixedReplayPath,
+      },
+    };
+
+    const stored: StoredRun = {
+      runId,
+      presetId: baseRun.presetId,
+      title: baseRun.title,
+      rawVideoPath: baseRun.rawVideoPath,
+      brokenReplayPath: brokenExec.replayVideoPath,
+      fixedReplayPath,
+      sourcePath: baseRun.sourcePath,
+      entryRelPath: baseRun.entryRelPath,
+      targetUrl: baseRun.targetUrl,
+      userHint: baseRun.userHint,
+      report: updatedReport,
+    };
+    runStore.set(runId, stored);
+    pruneOldDynamicRuns();
+    sendJson(res, 200, serializeRunForClient(stored));
+  } catch (err) {
+    fs.rmSync(artifactsDir, { recursive: true, force: true });
+    sendJson(res, 400, { error: err instanceof Error ? err.message : String(err) });
+  } finally {
+    lease.release();
   }
 }
 
@@ -513,6 +744,30 @@ const server = http.createServer(async (req, res) => {
         return res.end("Replay video not available");
       }
       return streamVideoFile(req, res, target);
+    }
+
+    const runFrameMatch = pathname.match(/^\/api\/runs\/([a-zA-Z0-9_-]+)\/frame\/(broken|fixed)$/);
+    if (req.method === "GET" && runFrameMatch) {
+      const stored = runStore.get(runFrameMatch[1]);
+      if (!stored) {
+        res.writeHead(404);
+        return res.end("Run not found");
+      }
+      const framePath = await ensureReplayFrame(stored, runFrameMatch[2] as "broken" | "fixed");
+      if (!framePath || !fs.existsSync(framePath)) {
+        res.writeHead(404);
+        return res.end("Final frame not available");
+      }
+      res.writeHead(200, {
+        "Content-Type": "image/png",
+        "Cache-Control": "public, max-age=3600",
+      });
+      return fs.createReadStream(framePath).pipe(res);
+    }
+
+    const runReverifyMatch = pathname.match(/^\/api\/runs\/([a-zA-Z0-9_-]+)\/reverify$/);
+    if (req.method === "POST" && runReverifyMatch) {
+      return await handleReverifyRun(req, res, runReverifyMatch[1]);
     }
 
     const runExportMatch = pathname.match(/^\/api\/runs\/([a-zA-Z0-9_-]+)\/export\/(html|md|py)$/);
