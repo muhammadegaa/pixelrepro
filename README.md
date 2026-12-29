@@ -7,6 +7,13 @@ Powered by **NVIDIA Nemotron 3.5 Super VL** (native `video_url` + GUI/code 1M-co
 ## Why PixelRepro
 Existing bug-reproduction tools (Jam.dev, Sentry Session Replay, TraceBug, Replay.io) only work if a browser extension or production SDK was installed *before* the bug occurred. PixelRepro works on plain `.mp4`/`.mov`/`.webm` recordings dropped by customers in support tickets, Slack threads, or GitHub issues.
 
+## Key Capabilities
+- **Unified 3-Video Proof Theater:** Synchronized master timeline scrubber (`0.5x`/`1x`/`1.5x`) comparing Raw Video, Chromium Repro (`RED`), and Patched Verify (`GREEN`) with clickable step-to-video seeking.
+- **Instant Visual Frame Diff:** Side-by-side and interactive Split Curtain final-frame screenshots so engineers spot the visual fix in 1 second without pressing Play.
+- **Glass-Box 5-Stage Agent Stepper:** Real-time per-stage timers, expandable tool traces, and instant **Stop/Cancel** aborting in-flight Nebius & Chromium runs.
+- **Human-in-the-Loop Recovery & Free Re-verify:** Edit the generated Playwright `.py` test or code patch inline and click **Re-verify in Chromium** (0 LLM calls), or steer `needs_credentials` / `no_bug_observed` runs with a hint.
+- **Public GitHub Repo Support:** Paste any public `github.com/<owner>/<repo>` URL for multi-file 1M-context fault localization and isolated RED → GREEN patch verification.
+
 ## Architecture
 ```mermaid
 flowchart LR

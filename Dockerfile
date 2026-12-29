@@ -1,7 +1,7 @@
 # PixelRepro Production Container (ready for Nebius AI Cloud VM / Kubernetes / Container hosting)
 FROM mcr.microsoft.com/playwright/python:v1.52.0-noble
 
-RUN apt-get update && apt-get install -y --no-install-recommends curl ffmpeg ca-certificates \
+RUN apt-get update && apt-get install -y --no-install-recommends curl ffmpeg git ca-certificates \
   && curl -fsSL https://deb.nodesource.com/setup_24.x | bash - \
   && apt-get install -y --no-install-recommends nodejs \
   && rm -rf /var/lib/apt/lists/*
