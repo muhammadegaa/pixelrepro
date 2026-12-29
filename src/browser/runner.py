@@ -84,13 +84,23 @@ import sys
 from playwright.sync_api import Browser, BrowserType
 
 _video_dir = os.environ.get("PIXELREPRO_RECORD_DIR")
-if _video_dir:
+_container_chrome = sys.platform.startswith("linux") or os.environ.get("PIXELREPRO_CONTAINER") == "1"
+
+if _video_dir or _container_chrome:
     _orig_launch = BrowserType.launch
     def _patched_launch(self, *args, **kwargs):
-        kwargs.setdefault("slow_mo", 180)
+        if _video_dir:
+            kwargs.setdefault("slow_mo", 180)
+        if _container_chrome:
+            extra = list(kwargs.get("args") or [])
+            for flag in ("--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage"):
+                if flag not in extra:
+                    extra.append(flag)
+            kwargs["args"] = extra
         return _orig_launch(self, *args, **kwargs)
     BrowserType.launch = _patched_launch
 
+if _video_dir:
     _orig_new_context = Browser.new_context
     def _patched_new_context(self, *args, **kwargs):
         kwargs.setdefault("viewport", {"width": 1024, "height": 640})
@@ -161,8 +171,9 @@ def convert_webm_to_mp4(webm_dir: Path, mp4_out: Path) -> str | None:
 def cmd_inspect(url: str, out_dir: Path) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
     screenshot_path = out_dir / "initial.png"
+    launch_args = ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage"] if sys.platform.startswith("linux") else []
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(headless=True)
+        browser = pw.chromium.launch(headless=True, args=launch_args)
         context = browser.new_context(viewport={"width": 1024, "height": 640})
         page = context.new_page()
         page.goto(url, wait_until="networkidle", timeout=15000)
@@ -188,13 +199,15 @@ def run_playwright_script(
     rec_tmp: Path | None = None
 
     cmd = [sys.executable, str(script_path), target_url]
-    if replay_mp4_out is not None:
+    use_wrapper = replay_mp4_out is not None or sys.platform.startswith("linux") or os.environ.get("PIXELREPRO_CONTAINER") == "1"
+    if use_wrapper:
         rec_tmp = Path(tempfile.mkdtemp(prefix="pr-replay-"))
-        vid_dir = rec_tmp / "vid"
-        vid_dir.mkdir(parents=True, exist_ok=True)
         wrapper_path = rec_tmp / "run_with_video.py"
         wrapper_path.write_text(REPLAY_WRAPPER_PY, encoding="utf-8")
-        env["PIXELREPRO_RECORD_DIR"] = str(vid_dir)
+        if replay_mp4_out is not None:
+            vid_dir = rec_tmp / "vid"
+            vid_dir.mkdir(parents=True, exist_ok=True)
+            env["PIXELREPRO_RECORD_DIR"] = str(vid_dir)
         cmd = [sys.executable, str(wrapper_path), str(script_path), target_url]
 
     try:
