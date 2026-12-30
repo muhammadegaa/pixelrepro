@@ -93,7 +93,7 @@ if _video_dir or _container_chrome:
             kwargs.setdefault("slow_mo", 180)
         if _container_chrome:
             extra = list(kwargs.get("args") or [])
-            for flag in ("--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage"):
+            for flag in ("--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage", "--disable-gpu"):
                 if flag not in extra:
                     extra.append(flag)
             kwargs["args"] = extra
@@ -171,7 +171,7 @@ def convert_webm_to_mp4(webm_dir: Path, mp4_out: Path) -> str | None:
 def cmd_inspect(url: str, out_dir: Path) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
     screenshot_path = out_dir / "initial.png"
-    launch_args = ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage"] if sys.platform.startswith("linux") else []
+    launch_args = ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage", "--disable-gpu"] if sys.platform.startswith("linux") else []
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=True, args=launch_args)
         context = browser.new_context(viewport={"width": 1024, "height": 640})
