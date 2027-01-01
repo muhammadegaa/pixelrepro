@@ -8,7 +8,10 @@ LABEL org.opencontainers.image.licenses="MIT"
 RUN apt-get update && apt-get install -y --no-install-recommends curl ffmpeg git ca-certificates \
   && curl -fsSL https://deb.nodesource.com/setup_24.x | bash - \
   && apt-get install -y --no-install-recommends nodejs \
-  && rm -rf /var/lib/apt/lists/*
+  && rm -rf /var/lib/apt/lists/* \
+  && python3 -m pip install --no-cache-dir --break-system-packages playwright==1.52.0 \
+  && python3 -c "from playwright.sync_api import sync_playwright; print('playwright-python OK')" \
+  && ln -sf "$(command -v python3)" /usr/local/bin/pixelrepro-python3
 
 WORKDIR /app
 COPY . .
@@ -18,7 +21,7 @@ RUN mkdir -p /app/runs/_frames && chmod -R 777 /app/runs
 
 ENV HOST=0.0.0.0
 ENV PORT=3000
-ENV PYTHON_BIN=/usr/bin/python3
+ENV PYTHON_BIN=/usr/local/bin/pixelrepro-python3
 ENV PIXELREPRO_CONTAINER=1
 ENV HOME=/tmp
 EXPOSE 3000
