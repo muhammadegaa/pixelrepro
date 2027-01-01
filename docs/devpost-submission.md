@@ -7,6 +7,11 @@
 ## Project Title
 **PixelRepro**
 
+## Links
+- **Live HTTPS Demo:** https://pixelrepro-420859177196.us-central1.run.app
+- **Public MIT GitHub Repository:** https://github.com/muhammadegaa/pixelrepro
+- **Pre-built Container Image (GHCR):** `ghcr.io/muhammadegaa/pixelrepro:latest`
+
 ## Tagline (<= 200 chars)
 Drop a plain screen recording of a web bug — get a verified Playwright reproduction test, root cause, and auto-verified RED → GREEN patch. Zero browser extensions. Zero SDKs. Powered by NVIDIA Nemotron 3.5 on Nebius Token Factory.
 

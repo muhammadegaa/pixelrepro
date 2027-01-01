@@ -1,5 +1,8 @@
 # PixelRepro
 
+**Live Demo:** https://pixelrepro-420859177196.us-central1.run.app  
+**Docker Image:** `ghcr.io/muhammadegaa/pixelrepro:latest`
+
 Drop a **raw screen recording** of a web bug — get a **verified, runnable Playwright reproduction test**, exact **root cause**, and an **auto-verified RED → GREEN patch**. Zero browser extensions. Zero SDKs. Zero console logs required.
 
 Powered by **NVIDIA Nemotron 3.5 Super VL** (native `video_url` + GUI/code 1M-context reasoning) and **NVIDIA Nemotron 3.5 Lightning** (fast self-healing execution triage) on **Nebius Token Factory**.
